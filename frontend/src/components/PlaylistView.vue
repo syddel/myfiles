@@ -1,58 +1,83 @@
 <script setup>
-// The audio playlist: play, reorder (drag), remove, shuffle, clear, and
-// "start all from the beginning".
+// One playlist: play, reorder (drag), remove, shuffle, repeat, clear, rename,
+// delete, and "start all from the beginning".
 import { computed, ref } from 'vue'
-import { EllipsisVertical, GripVertical, ListMusic, Pause, Play, RotateCcw, Shuffle, Trash2, Volume2, X } from 'lucide-vue-next'
 import {
-  clearPlaylist, currentEntry, forgetPositions, moveInPlaylist, playPlaylist, player, removeFromPlaylist,
-  savedPosition, shufflePlaylist, toggle,
+  ArrowLeft, EllipsisVertical, GripVertical, ListMusic, Pause, Pencil, Play, Repeat, Repeat1, RotateCcw, Shuffle, Trash2,
+  Volume2, X,
+} from 'lucide-vue-next'
+import {
+  activePlaylist, clearPlaylist, currentEntry, deletePlaylist, forgetPositions, inPlaylist, moveInPlaylist, nameTaken,
+  playPlaylist, player, removeFromPlaylist, renamePlaylist, savedPosition, setRepeat, shufflePlaylist, toggle,
 } from '../player'
 import { formatSize } from '../format'
-import { formatTime } from '../audioFormat'
+import { NEXT_REPEAT, REPEAT_LABELS, REPEAT_MESSAGES, formatTime } from '../audioFormat'
 import { toast } from '../toast'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FileIcon from './FileIcon.vue'
+import PromptDialog from './PromptDialog.vue'
 
-const confirming = ref(null) // 'clear' | 'restart'
+const props = defineProps({ list: Object })
+
+const confirming = ref(null) // 'clear' | 'restart' | 'delete' | 'rename'
 const moreMenu = ref(false)
 // Bumped to re-read saved positions after they're forgotten.
 const positionsVersion = ref(0)
 
-const playingFromPlaylist = computed(() => player.node && player.playlist.some((e) => e.id === player.node.id))
+const entries = computed(() => props.list.entries)
+const count = computed(() => `${entries.value.length} file${entries.value.length === 1 ? '' : 's'}`)
+// Playing from this playlist (the same file may be in others too).
+const playingFromPlaylist = computed(() => activePlaylist() === props.list && player.node && inPlaylist(player.node.id))
 const playLabel = computed(() => {
   if (playingFromPlaylist.value) return player.playing ? 'Pause' : 'Play'
-  return currentEntry() === player.playlist[0] ? 'Play' : 'Continue'
+  return currentEntry(props.list) === entries.value[0] ? 'Play' : 'Continue'
 })
+const isPlaying = (entry) => playingFromPlaylist.value && player.node.id === entry.id
 
 function playButton() {
   if (playingFromPlaylist.value) toggle()
-  else playPlaylist()
+  else playPlaylist(props.list)
+}
+
+function cycleRepeat() {
+  const mode = NEXT_REPEAT[props.list.repeat]
+  setRepeat(props.list, mode)
+  toast(REPEAT_MESSAGES[mode])
 }
 
 function subtitle(entry) {
-  if (player.node?.id === entry.id) return `${player.playing ? 'Playing' : 'Paused'} · ${formatTime(player.position)}`
+  if (isPlaying(entry)) return `${player.playing ? 'Playing' : 'Paused'} · ${formatTime(player.position)}`
   void positionsVersion.value
   const saved = savedPosition(entry.id)
   return saved ? `Continue from ${formatTime(saved)}` : formatSize(entry.size)
 }
 
 function remove(entry) {
-  removeFromPlaylist(entry.id)
+  removeFromPlaylist(props.list, entry.id)
   toast(`Removed "${entry.name}" from the playlist`)
 }
 
 function confirmed() {
-  if (confirming.value === 'clear') clearPlaylist()
-  else {
-    forgetPositions(player.playlist.map((e) => e.id))
+  if (confirming.value === 'clear') clearPlaylist(props.list)
+  else if (confirming.value === 'delete') {
+    deletePlaylist(props.list)
+    toast(`Deleted “${props.list.name}”`)
+    location.hash = '#/playlists'
+  } else {
+    forgetPositions(entries.value.map((e) => e.id))
     positionsVersion.value++
     toast('All files will start from the beginning')
   }
   confirming.value = null
 }
 
+function rename(name) {
+  renamePlaylist(props.list, name)
+  confirming.value = null
+}
+
 function shuffle() {
-  shufflePlaylist()
+  shufflePlaylist(props.list)
   toast('Shuffled')
 }
 
@@ -75,7 +100,7 @@ function onDragOver(e, i) {
 
 function onDrop(e, i) {
   e.preventDefault()
-  if (dragFrom.value != null) moveInPlaylist(dragFrom.value, i)
+  if (dragFrom.value != null) moveInPlaylist(props.list, dragFrom.value, i)
   dragFrom.value = dragOver.value = null
 }
 </script>
@@ -83,47 +108,72 @@ function onDrop(e, i) {
 <template>
   <main class="min-h-0 flex-1 overflow-auto" @click="moreMenu = false">
     <div class="mx-auto max-w-3xl px-3 py-4 sm:px-5">
+      <a href="#/playlists" class="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <ArrowLeft :size="14" /> Playlists
+      </a>
       <div class="mb-4 flex flex-wrap items-center gap-2">
-        <h1 class="mr-auto text-lg font-semibold">
-          Playlist<span v-if="player.playlist.length" class="font-normal text-slate-500"> ({{ player.playlist.length }})</span>
+        <h1 class="mr-auto min-w-0 truncate text-lg font-semibold">
+          {{ list.name }}<span v-if="entries.length" class="font-normal text-slate-500"> · {{ count }}</span>
         </h1>
-        <template v-if="player.playlist.length">
-          <button class="btn btn-primary" @click="playButton">
-            <Pause v-if="playingFromPlaylist && player.playing" :size="16" />
-            <Play v-else :size="16" />
-            {{ playLabel }}
-          </button>
-          <button class="btn btn-ghost" title="Shuffle" :disabled="player.playlist.length < 2" @click="shuffle">
-            <Shuffle :size="16" /><span class="hidden sm:inline">Shuffle</span>
-          </button>
-          <button class="btn btn-ghost" title="Clear playlist" @click="confirming = 'clear'">
-            <Trash2 :size="16" /><span class="hidden sm:inline">Clear</span>
-          </button>
-          <div class="relative">
-            <button class="btn btn-ghost" title="More" @click.stop="moreMenu = !moreMenu"><EllipsisVertical :size="16" /></button>
-            <div v-if="moreMenu" class="absolute right-0 z-30 mt-1 w-60 rounded-lg border border-slate-200 bg-surface py-1 text-sm shadow-lg">
-              <button class="flex w-full items-center gap-2 px-4 py-2 hover:bg-slate-100" @click="confirming = 'restart'">
-                <RotateCcw :size="16" /> Start all from the beginning
-              </button>
-            </div>
+        <button v-if="entries.length" class="btn btn-primary" @click="playButton">
+          <Pause v-if="playingFromPlaylist && player.playing" :size="16" />
+          <Play v-else :size="16" />
+          {{ playLabel }}
+        </button>
+        <button v-if="entries.length" class="btn btn-ghost" title="Shuffle" :disabled="entries.length < 2" @click="shuffle">
+          <Shuffle :size="16" /><span class="hidden sm:inline">Shuffle</span>
+        </button>
+        <button
+          class="btn"
+          :class="list.repeat === 'off' ? 'btn-ghost' : 'bg-blue-50 text-blue-700 dark:text-blue-200'"
+          :title="REPEAT_LABELS[list.repeat]"
+          :aria-pressed="list.repeat !== 'off'"
+          @click="cycleRepeat"
+        >
+          <Repeat1 v-if="list.repeat === 'one'" :size="16" /><Repeat v-else :size="16" />
+          <span class="hidden sm:inline">Repeat</span>
+        </button>
+        <div class="relative">
+          <button class="btn btn-ghost" title="More" @click.stop="moreMenu = !moreMenu"><EllipsisVertical :size="16" /></button>
+          <div v-if="moreMenu" class="absolute right-0 z-30 mt-1 w-60 rounded-lg border border-slate-200 bg-surface py-1 text-sm shadow-lg">
+            <button class="flex w-full items-center gap-2 px-4 py-2 hover:bg-slate-100" @click="confirming = 'rename'">
+              <Pencil :size="16" /> Rename
+            </button>
+            <button
+              class="flex w-full items-center gap-2 px-4 py-2 hover:bg-slate-100 disabled:opacity-40"
+              :disabled="!entries.length"
+              @click="confirming = 'restart'"
+            >
+              <RotateCcw :size="16" /> Start all from the beginning
+            </button>
+            <button
+              class="flex w-full items-center gap-2 px-4 py-2 hover:bg-slate-100 disabled:opacity-40"
+              :disabled="!entries.length"
+              @click="confirming = 'clear'"
+            >
+              <X :size="16" /> Clear playlist
+            </button>
+            <button class="flex w-full items-center gap-2 px-4 py-2 text-red-600 hover:bg-slate-100" @click="confirming = 'delete'">
+              <Trash2 :size="16" /> Delete playlist
+            </button>
           </div>
-        </template>
+        </div>
       </div>
 
-      <div v-if="!player.playlist.length" class="flex flex-col items-center px-4 py-20 text-center text-slate-500">
+      <div v-if="!entries.length" class="flex flex-col items-center px-4 py-20 text-center text-slate-500">
         <ListMusic :size="48" class="mb-3 text-slate-300" />
-        <p class="font-medium text-slate-700">The playlist is empty</p>
+        <p class="font-medium text-slate-700">This playlist is empty</p>
         <p class="text-sm">Add audio files with “Add to playlist” in a file’s or folder’s menu (⋮ or right-click).</p>
       </div>
 
       <ol v-else class="divide-y divide-slate-100 rounded-lg border border-slate-200">
         <li
-          v-for="(entry, i) in player.playlist"
+          v-for="(entry, i) in entries"
           :key="entry.id"
           draggable="true"
           class="group flex items-center gap-2 px-2 py-2"
           :class="[
-            player.currentId === entry.id || player.node?.id === entry.id ? 'bg-blue-50' : 'hover:bg-slate-50',
+            list.current === entry.id || isPlaying(entry) ? 'bg-blue-50' : 'hover:bg-slate-50',
             dragOver === i && dragFrom !== i ? 'outline-2 -outline-offset-2 outline-blue-400' : '',
           ]"
           @dragstart="onDragStart($event, i)"
@@ -134,10 +184,10 @@ function onDrop(e, i) {
         >
           <span class="cursor-grab text-slate-400" title="Drag to reorder"><GripVertical :size="16" /></span>
           <span class="w-6 text-center text-xs text-slate-500 tabular-nums">
-            <Volume2 v-if="player.node?.id === entry.id" :size="16" class="mx-auto text-blue-600" />
+            <Volume2 v-if="isPlaying(entry)" :size="16" class="mx-auto text-blue-600" />
             <template v-else>{{ i + 1 }}</template>
           </span>
-          <button class="flex min-w-0 flex-1 items-center gap-3 text-left" :title="`Play ${entry.name}`" @click="playPlaylist(entry)">
+          <button class="flex min-w-0 flex-1 items-center gap-3 text-left" :title="`Play ${entry.name}`" @click="playPlaylist(list, entry)">
             <FileIcon kind="audio" class="shrink-0" />
             <span class="min-w-0">
               <span class="block truncate text-sm hover:underline">{{ entry.name }}</span>
@@ -158,7 +208,7 @@ function onDrop(e, i) {
     <ConfirmDialog
       v-if="confirming === 'clear'"
       title="Clear the playlist?"
-      :message="`This removes all ${player.playlist.length} file${player.playlist.length === 1 ? '' : 's'} from the playlist, so you can start a new one. The files themselves aren’t deleted.`"
+      :message="`This removes all ${count} from “${list.name}”. The files themselves aren’t deleted.`"
       confirm-text="Clear"
       @close="confirming = null"
       @confirm="confirmed"
@@ -166,11 +216,29 @@ function onDrop(e, i) {
     <ConfirmDialog
       v-if="confirming === 'restart'"
       title="Start all from the beginning?"
-      :message="`This forgets where you stopped in each of the ${player.playlist.length} file${player.playlist.length === 1 ? '' : 's'} in the playlist, so they all play from the start.`"
+      :message="`This forgets where you stopped in each of the ${count} in the playlist, so they all play from the start.`"
       confirm-text="Start from the beginning"
       :danger="false"
       @close="confirming = null"
       @confirm="confirmed"
+    />
+    <ConfirmDialog
+      v-if="confirming === 'delete'"
+      :title="`Delete “${list.name}”?`"
+      message="The playlist is deleted. The files in it aren’t."
+      confirm-text="Delete"
+      @close="confirming = null"
+      @confirm="confirmed"
+    />
+    <PromptDialog
+      v-if="confirming === 'rename'"
+      title="Rename playlist"
+      label="Name"
+      :initial="list.name"
+      confirm-text="Rename"
+      :validate="(name) => (nameTaken(name, list) ? `There’s already a playlist called “${name}”` : '')"
+      @close="confirming = null"
+      @submit="rename"
     />
   </main>
 </template>

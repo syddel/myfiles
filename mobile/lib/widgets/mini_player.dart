@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../screens/now_playing_screen.dart';
 import '../state/now_playing.dart';
 import 'audio_player_view.dart';
+import 'cover_art.dart';
 import 'file_icon.dart';
 
 /// A bar under every screen while audio is playing or paused: what's playing,
@@ -41,7 +42,12 @@ class MiniPlayer extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
                 child: Row(
                   children: [
-                    const FileIcon('audio'),
+                    CoverArt(
+                      cover: player.cover,
+                      size: 40,
+                      radius: 6,
+                      placeholder: const Center(child: FileIcon('audio')),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

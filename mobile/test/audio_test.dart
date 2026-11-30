@@ -21,6 +21,13 @@ Map<String, dynamic> _file(int id, String name, String kind) => {
   'updated_at': '2026-11-01T10:00:00',
 };
 
+// A 1×1 PNG.
+const _png = [
+  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, //
+  137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240, 31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, //
+  0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
 void main() {
   late FakeServer server;
   late FakeAudioBackend audio;
@@ -125,6 +132,54 @@ void main() {
     });
   });
 
+  group('cover art', () {
+    late NowPlaying player;
+    late FakeServer coverServer;
+    Node file(int id) => Node.fromJson(_file(id, 'f$id.mp3', 'audio'));
+
+    setUp(() {
+      coverServer = FakeServer()
+        ..signedIn = true
+        ..covers[7] = [1, 2, 3];
+      player = NowPlaying(audio, storage, scope: 'srv|7');
+    });
+    tearDown(() => player.dispose());
+
+    test('is loaded for the player and passed on to the notification', () async {
+      final api = coverServer.client(Uri.parse('https://files.test/'), 'tok');
+      await player.playFile(api, file(7));
+      await pumpEventQueue();
+      expect(player.cover, [1, 2, 3]);
+      expect(audio.covers['7'].toString(), 'https://files.test/api/files/7/cover');
+    });
+
+    test('a file without one: nothing in the notification, and not asked for again', () async {
+      final api = coverServer.client(Uri.parse('https://files.test/'), 'tok');
+      await player.playFile(api, file(8));
+      await pumpEventQueue();
+      expect(player.cover, isNull);
+      expect(audio.covers, isEmpty);
+      await player.playFile(api, file(7));
+      await player.playFile(api, file(8));
+      await pumpEventQueue();
+      expect(coverServer.requests.where((r) => r == 'GET files/8/cover'), hasLength(1));
+      expect(player.cover, isNull);
+    });
+
+    test('offline: no cover, tried again next time', () async {
+      final api = coverServer.client(Uri.parse('https://files.test/'), 'tok');
+      coverServer.offline = true;
+      await player.playFile(api, file(7));
+      await pumpEventQueue();
+      expect(player.cover, isNull);
+      coverServer.offline = false;
+      await player.playFile(api, file(8));
+      await player.playFile(api, file(7));
+      await pumpEventQueue();
+      expect(player.cover, [1, 2, 3]);
+    });
+  });
+
   group('in the app', () {
     Future<AppState> launch(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
@@ -172,6 +227,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Playback speed'), findsOneWidget);
       expect(audio.log.where((l) => l.startsWith('open')), hasLength(1)); // not reloaded
+    });
+
+    testWidgets('shows the cover in the full player and the mini player, not in the file list', (tester) async {
+      server.covers[7] = _png;
+      await launch(tester);
+      expect(find.byType(Image), findsNothing);
+      await tester.tap(find.text('episode-12.mp3'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byIcon(Icons.music_note_rounded), findsNothing);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: miniPlayer(), matching: find.byType(Image)), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget); // only there
+
+      // A file without one: the music icon.
+      await tester.tap(find.text('episode-13.mp3'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
+      expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
     });
 
     testWidgets('closing the mini player stops playback', (tester) async {

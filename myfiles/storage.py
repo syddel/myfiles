@@ -9,6 +9,8 @@ import shutil
 import uuid
 from pathlib import Path
 
+from .covers import CoverCache
+
 EXTRA_TYPES = {
     ".md": "text/markdown",
     ".mkv": "video/x-matroska",
@@ -77,6 +79,7 @@ class Storage:
         self.root = root.expanduser().resolve()
         self.files_dir = self.root / "files"
         self.tmp_dir = self.root / "tmp"
+        self.covers = CoverCache(self.root / "covers")
 
     def init(self) -> None:
         self.files_dir.mkdir(parents=True, exist_ok=True)
@@ -102,9 +105,11 @@ class Storage:
 
     def delete(self, user_id: int, key: str) -> None:
         self.path_for(user_id, key).unlink(missing_ok=True)
+        self.covers.delete(user_id, key)
 
     def delete_user(self, user_id: int) -> None:
         shutil.rmtree(self.files_dir / str(user_id), ignore_errors=True)
+        shutil.rmtree(self.covers.root / str(user_id), ignore_errors=True)
 
     def disk_usage(self) -> shutil._ntuple_diskusage:
         return shutil.disk_usage(self.root)

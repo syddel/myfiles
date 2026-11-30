@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -234,6 +235,39 @@ class ApiClient {
     ),
     (d) => utf8.decode(d as List<int>, allowMalformed: true),
   );
+
+  /// Address of an audio file's embedded cover art (a JPEG), with [mediaHeaders].
+  Uri coverUrl(int id) => Uri.parse(_dio.options.baseUrl).resolve('files/$id/cover');
+
+  /// An audio file's embedded cover art, or null if it has none.
+  Future<Uint8List?> cover(int id) async {
+    try {
+      final response = await _dio.get<List<int>>('files/$id/cover', options: Options(responseType: ResponseType.bytes));
+      final data = response.data;
+      return data == null || data.isEmpty ? null : Uint8List.fromList(data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      throw _error(e);
+    }
+  }
+
+  /// Whether the file [id] no longer exists (the server says so; not when it can't be reached).
+  Future<bool> isMissing(int id) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        'files/$id/content',
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: {'Range': 'bytes=0-0'},
+          validateStatus: (_) => true,
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+      );
+      return response.statusCode == 404;
+    } on DioException {
+      return false;
+    }
+  }
 
   /// Why a file can't be streamed: ask the server for its first byte and
   /// describe the answer ("The server answered 401 …", "Couldn't reach the server …").

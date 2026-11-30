@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-vue-next'
-import { contentUrl } from '../api'
+import { contentUrl, coverUrl } from '../api'
 import { previewClosed, previewOpened } from '../previewHistory'
 import { PREVIEWABLE, formatSize } from '../format'
 import { pause as pauseAudio } from '../player'
@@ -16,6 +16,7 @@ const props = defineProps({
   node: Object,
   siblings: Array,
   urlFor: { type: Function, default: contentUrl },
+  coverUrlFor: { type: Function, default: coverUrl },
   usePlayer: Boolean,
 })
 const emit = defineEmits(['close', 'navigate'])
@@ -80,7 +81,7 @@ onBeforeUnmount(() => {
       </button>
 
       <AudioPlayer v-if="usePlayer && node.kind === 'audio'" :node="node" @follow="emit('navigate', $event)" />
-      <FileContent v-else :node="node" :url="url" :download-url="urlFor(node.id, true)" dark autoplay />
+      <FileContent v-else :node="node" :url="url" :download-url="urlFor(node.id, true)" :cover-url="coverUrlFor(node.id)" dark autoplay />
 
       <button
         v-if="previewable.length > 1"

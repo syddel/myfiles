@@ -20,7 +20,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import auth
-from .api import ROOT_NAME, file_response, folder_paths, get_node, node_out, receive_upload, zip_response
+from .api import ROOT_NAME, cover_response, file_response, folder_paths, get_node, node_out, receive_upload, zip_response
 from .auth import current_user, get_db
 from .models import Node, Share, User
 
@@ -308,6 +308,12 @@ def public_list_folder(token: str, folder_id: int, request: Request, db: Session
 def public_file_content(token: str, file_id: int, request: Request, download: bool = False, db: Session = Depends(get_db)):
     share = open_share(db, token, request)
     return file_response(request.app.state.storage, shared_node(db, share, file_id), download)
+
+
+@router.get("/s/{token}/files/{file_id}/cover")
+def public_file_cover(token: str, file_id: int, request: Request, db: Session = Depends(get_db)):
+    share = open_share(db, token, request)
+    return cover_response(request.app.state.storage, shared_node(db, share, file_id))
 
 
 @router.get("/s/{token}/zip")

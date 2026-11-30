@@ -1,3 +1,10 @@
+/// A file in the playlist, as shown by the car stereo / lock screen.
+class QueueTrack {
+  const QueueTrack({required this.id, required this.title});
+  final String id;
+  final String title;
+}
+
 /// The audio player the app talks to. The real one ([ServiceAudioBackend])
 /// keeps playing in the background and shows notification / lock-screen
 /// controls; tests use a fake.
@@ -34,6 +41,11 @@ abstract class AudioBackend {
     bool retry = false, // reconnecting after an interruption: a failure counts as another interruption
   });
 
+  /// Show cover art for the file [id] (as passed to [open]) in the
+  /// notification, on the lock screen and the car stereo: [url] is fetched
+  /// with [headers]. Ignored if another file is playing by then.
+  void setCover({required String id, required Uri url, required Map<String, String> headers});
+
   /// Stop trying after an interruption. With a [message], it becomes [error].
   Future<void> giveUp(String? message);
 
@@ -45,13 +57,18 @@ abstract class AudioBackend {
   /// Stop and unload (also removes the notification).
   Future<void> stop();
 
-  /// Playlist controls for the notification / lock screen / headset: which of
-  /// previous and next to offer, and what they do.
+  /// The playlist for the notification / lock screen / headset / car stereo:
+  /// its [tracks] and which one is playing ([index]; null when the file
+  /// playing isn't in the playlist), whether there is a file before / after it,
+  /// and what previous, next and picking a track ([onSelect]) do.
   void setQueue({
     required bool hasPrevious,
     required bool hasNext,
     void Function()? onPrevious,
     void Function()? onNext,
+    List<QueueTrack> tracks = const [],
+    int? index,
+    void Function(int index)? onSelect,
   });
 }
 
@@ -76,6 +93,8 @@ class NoAudioBackend implements AudioBackend {
   String? get error => 'Audio playback isn\'t available';
   @override
   bool get interrupted => false;
+  @override
+  void setCover({required String id, required Uri url, required Map<String, String> headers}) {}
   @override
   Future<void> giveUp(String? message) async {}
   @override
@@ -105,5 +124,8 @@ class NoAudioBackend implements AudioBackend {
     required bool hasNext,
     void Function()? onPrevious,
     void Function()? onNext,
+    List<QueueTrack> tracks = const [],
+    int? index,
+    void Function(int index)? onSelect,
   }) {}
 }

@@ -122,13 +122,13 @@ class ServiceAudioBackend implements AudioBackend {
     _error = null;
     _opening = true;
     if (!retry) _handler.interrupted = false;
-    _handler.mediaItem.add(MediaItem(id: id, title: title, album: subtitle));
+    _handler.showItem(MediaItem(id: id, title: title, album: subtitle));
     try {
       await _player.setSpeed(speed);
       final duration = await _player.setAudioSource(AudioSource.uri(url, headers: headers), initialPosition: start);
       if (thisOpen != _openCount) return;
       _handler.interrupted = false;
-      _handler.mediaItem.add(MediaItem(id: id, title: title, album: subtitle, duration: duration));
+      _handler.showItem(MediaItem(id: id, title: title, album: subtitle, duration: duration));
     } on PlayerException catch (e) {
       if (thisOpen != _openCount) return; // replaced by a newer file: not its error
       if (retry) {
@@ -144,6 +144,11 @@ class ServiceAudioBackend implements AudioBackend {
       if (thisOpen == _openCount) _opening = false;
       _handler.broadcast();
     }
+  }
+
+  @override
+  void setCover({required String id, required Uri url, required Map<String, String> headers}) {
+    _handler.setCover(id, url, headers);
   }
 
   @override
@@ -175,12 +180,19 @@ class ServiceAudioBackend implements AudioBackend {
     required bool hasNext,
     void Function()? onPrevious,
     void Function()? onNext,
+    List<QueueTrack> tracks = const [],
+    int? index,
+    void Function(int index)? onSelect,
   }) {
     _handler
-      ..hasPrevious = hasPrevious
-      ..hasNext = hasNext
+      ..hasPrevious = onPrevious != null
+      // In a playlist, always offer next (some car stereos only look once
+      // which buttons there are); on the last file it does nothing.
+      ..hasNext = hasNext || tracks.isNotEmpty
       ..onPrevious = onPrevious
       ..onNext = onNext
+      ..onSelect = onSelect
+      ..setTracks(tracks, index)
       ..broadcast();
   }
 }
@@ -212,6 +224,61 @@ class _MediaHandler extends BaseAudioHandler with SeekHandler {
   bool hasNext = false;
   void Function()? onPrevious;
   void Function()? onNext;
+  void Function(int index)? onSelect;
+
+  /// The playlist, published as the media session's queue: Android passes it
+  /// to Bluetooth car stereos, which show it as a track list ("2 of 7") and
+  /// often ignore next / previous without one.
+  int? _queueIndex;
+
+  void setTracks(List<QueueTrack> tracks, int? index) {
+    final playing = mediaItem.value;
+    queue.add([
+      for (final t in tracks)
+        // The file playing: the same item as the "now playing" one (Android
+        // matches the two up), with its duration once known.
+        if (playing != null && playing.id == t.id) playing else MediaItem(id: t.id, title: t.title),
+    ]);
+    _queueIndex = index;
+  }
+
+  // Cover art for the file playing (its id, address and request headers).
+  String? _coverId;
+  Uri? _coverUrl;
+  Map<String, String>? _coverHeaders;
+
+  void setCover(String id, Uri url, Map<String, String> headers) {
+    _coverId = id;
+    _coverUrl = url;
+    _coverHeaders = headers;
+    final item = mediaItem.value;
+    if (item != null && item.id == id) showItem(item);
+  }
+
+  /// Show [item] as the file playing (and keep its queue entry the same).
+  void showItem(MediaItem item) {
+    // audio_service fetches the cover and passes it on to the notification,
+    // lock screen and car stereo.
+    if (item.id == _coverId) {
+      // (copyWith can't set artHeaders.)
+      item = MediaItem(
+        id: item.id,
+        title: item.title,
+        album: item.album,
+        duration: item.duration,
+        artUri: _coverUrl,
+        artHeaders: _coverHeaders,
+      );
+    }
+    mediaItem.add(item);
+    final items = queue.value;
+    final i = items.indexWhere((e) => e.id == item.id);
+    // (MediaItems compare by id only, so compare what's shown.)
+    if (i >= 0 &&
+        (items[i].title != item.title || items[i].duration != item.duration || items[i].artUri != item.artUri)) {
+      queue.add([...items]..[i] = item);
+    }
+  }
 
   void broadcast() {
     final playing = player.playing || interrupted;
@@ -243,6 +310,7 @@ class _MediaHandler extends BaseAudioHandler with SeekHandler {
         updatePosition: player.position,
         bufferedPosition: player.bufferedPosition,
         speed: player.speed,
+        queueIndex: _queueIndex,
       ),
     );
   }
@@ -260,11 +328,43 @@ class _MediaHandler extends BaseAudioHandler with SeekHandler {
     await player.pause();
   }
 
+  // Buttons from the notification, headset, Bluetooth device or car are
+  // logged (`adb logcat -s flutter`), to see what a device actually sends.
   @override
-  Future<void> skipToNext() async => onNext?.call();
+  Future<void> click([MediaButton button = MediaButton.media]) {
+    debugPrint('Media button: ${button.name}');
+    return super.click(button);
+  }
 
   @override
-  Future<void> skipToPrevious() async => onPrevious?.call();
+  Future<void> skipToNext() async {
+    debugPrint('Media control: next');
+    onNext?.call();
+  }
+
+  @override
+  Future<void> skipToPrevious() async {
+    debugPrint('Media control: previous');
+    onPrevious?.call();
+  }
+
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    debugPrint('Media control: play track ${index + 1}');
+    onSelect?.call(index);
+  }
+
+  @override
+  Future<void> fastForward() {
+    debugPrint('Media control: fast-forward');
+    return super.fastForward();
+  }
+
+  @override
+  Future<void> rewind() {
+    debugPrint('Media control: rewind');
+    return super.rewind();
+  }
 
   @override
   Future<void> seek(Duration position) => player.seek(position);

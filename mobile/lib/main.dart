@@ -84,7 +84,7 @@ class MyFilesApp extends StatelessWidget {
                 content = MultiProvider(
                   providers: [
                     ChangeNotifierProvider.value(value: nowPlaying),
-                    ChangeNotifierProvider.value(value: nowPlaying.playlist),
+                    ChangeNotifierProvider.value(value: nowPlaying.playlists),
                   ],
                   child: _WithMiniPlayer(navigator: navigator, child: content),
                 );

@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
         <a :href="sapi.contentUrl(sharedFile.id, true)" class="btn btn-primary"><Download :size="16" /> Download</a>
       </div>
       <main class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-50 p-4">
-        <FileContent :node="sharedFile" :url="sapi.contentUrl(sharedFile.id)" :download-url="sapi.contentUrl(sharedFile.id, true)" />
+        <FileContent :node="sharedFile" :url="sapi.contentUrl(sharedFile.id)" :download-url="sapi.contentUrl(sharedFile.id, true)" :cover-url="sapi.coverUrl(sharedFile.id)" />
       </main>
     </template>
 
@@ -374,7 +374,7 @@ onBeforeUnmount(() => {
       </footer>
     </template>
 
-    <PreviewDialog v-if="preview" :node="preview" :siblings="rows" :url-for="sapi.contentUrl" @close="preview = null" @navigate="preview = $event" />
+    <PreviewDialog v-if="preview" :node="preview" :siblings="rows" :url-for="sapi.contentUrl" :cover-url-for="sapi.coverUrl" @close="preview = null" @navigate="preview = $event" />
     <UploadPanel />
   </div>
 </template>

@@ -20,6 +20,12 @@ class FakeServer implements HttpClientAdapter {
   int _nextId = 100;
   bool signedIn = false;
 
+  /// Files that have been deleted (their content answers 404).
+  final missing = <int>{};
+
+  /// Embedded cover art of audio files (file id → picture); others have none.
+  final covers = <int, List<int>>{};
+
   /// Pretend the phone has no network (every request fails to connect).
   bool offline = false;
   String folderColor = 'amber';
@@ -206,7 +212,22 @@ class FakeServer implements HttpClientAdapter {
           return _json(shares[id]);
       }
     }
+    final cover = RegExp(r'^files/(\d+)/cover$').firstMatch(path);
+    if (cover != null) {
+      final picture = covers[int.parse(cover.group(1)!)];
+      if (picture == null) return _json({'detail': 'No cover'}, 404);
+      return ResponseBody.fromBytes(
+        picture,
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['image/jpeg'],
+        },
+      );
+    }
     final content = RegExp(r'^files/(\d+)/content$').firstMatch(path);
+    if (content != null && missing.contains(int.parse(content.group(1)!))) {
+      return _json({'detail': 'Not found'}, 404);
+    }
     if (content != null) {
       return ResponseBody.fromString(
         'hello world\n',

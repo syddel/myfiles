@@ -237,7 +237,7 @@ class AppState extends ChangeNotifier {
     nowPlaying = NowPlaying(audio, storage, scope: '${api!.server}|${u.id}')
       ..loadPreferences()
       ..setVisible(_appVisible);
-    nowPlaying!.playlist.load();
+    nowPlaying!.playlists.load();
     folderColor = u.folderColor;
     themeMode = _themeFrom(u.theme);
     storage.write('theme', u.theme);

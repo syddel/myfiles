@@ -3,15 +3,18 @@
 import { computed } from 'vue'
 import { ListMusic, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, X } from 'lucide-vue-next'
 import {
-  BACK_SECONDS, FORWARD_SECONDS, SPEEDS, next, nextInPlaylist, player, previous, seek, setSpeed, skip, stop, toggle,
+  BACK_SECONDS, FORWARD_SECONDS, SPEEDS, activePlaylist, next, nextInPlaylist, player, previous, seek, setSpeed, skip, stop,
+  toggle,
 } from '../player'
 import { formatTime } from '../audioFormat'
-import FileIcon from './FileIcon.vue'
+import { coverUrl } from '../api'
+import CoverArt from './CoverArt.vue'
 
 // open: show the file in the full player
 const emit = defineEmits(['open'])
 
-const index = computed(() => (player.node ? player.playlist.findIndex((e) => e.id === player.node.id) : -1))
+const list = computed(() => activePlaylist())
+const index = computed(() => (player.node && list.value ? list.value.entries.findIndex((e) => e.id === player.node.id) : -1))
 const progress = computed(() => (player.duration ? (player.position / player.duration) * 100 : 0))
 </script>
 
@@ -26,14 +29,14 @@ const progress = computed(() => (player.duration ? (player.position / player.dur
         title="Open the player"
         @click="emit('open', { ...player.node, kind: 'audio', is_dir: false })"
       >
-        <FileIcon kind="audio" class="shrink-0" />
+        <CoverArt :src="coverUrl(player.node.id)" class="h-10 w-10 rounded" />
         <span class="min-w-0">
           <span class="block truncate text-sm font-medium">{{ player.node.name }}</span>
           <span class="block truncate text-xs tabular-nums" :class="player.error ? 'text-red-600' : 'text-slate-500'">
             <template v-if="player.error">{{ player.error }}</template>
             <template v-else>
               {{ formatTime(player.position) }}<template v-if="player.duration"> / {{ formatTime(player.duration) }}</template>
-              <template v-if="index >= 0"> · {{ index + 1 }} of {{ player.playlist.length }}</template>
+              <template v-if="index >= 0"> · {{ index + 1 }} of {{ list.entries.length }} in {{ list.name }}</template>
             </template>
           </span>
         </span>
@@ -94,7 +97,9 @@ const progress = computed(() => (player.duration ? (player.position / player.dur
       >
         <option v-for="s in SPEEDS" :key="s" :value="s">{{ s }}×</option>
       </select>
-      <a href="#/playlist" class="rounded-full p-2 hover:bg-slate-200" title="Playlist"><ListMusic :size="18" /></a>
+      <a :href="index >= 0 ? `#/playlist/${list.id}` : '#/playlists'" class="rounded-full p-2 hover:bg-slate-200" title="Playlist">
+        <ListMusic :size="18" />
+      </a>
       <button class="rounded-full p-2 hover:bg-slate-200" title="Close the player" @click="stop"><X :size="18" /></button>
     </div>
   </div>

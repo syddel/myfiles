@@ -41,6 +41,9 @@ class FakeAudioBackend implements AudioBackend {
     _emit();
   }
 
+  /// Files (by title) that never load.
+  final unplayable = <String>{};
+
   /// Behave like the real player while loading (see [open]).
   bool realisticOpen = false;
 
@@ -65,6 +68,7 @@ class FakeAudioBackend implements AudioBackend {
     bool retry = false,
   }) async {
     log.add('open $title at ${start.inSeconds}s');
+    currentId = id;
     if (retry) retryOpens.add('$title at ${start.inSeconds}s');
     if (realisticOpen) {
       // Like just_audio: setting the speed reports a change while the old,
@@ -85,6 +89,15 @@ class FakeAudioBackend implements AudioBackend {
     this.title = title;
     this.speed = speed;
     completed = false;
+    if (unplayable.contains(title)) {
+      // e.g. deleted from the server: every load fails.
+      interrupted = retry;
+      error = retry ? null : 'This file can\'t be played (Source error)';
+      playing = false;
+      position = start;
+      _emit();
+      return;
+    }
     if (retry && failReopens > 0) {
       // Still can't reach the server.
       failReopens--;
@@ -178,13 +191,33 @@ class FakeAudioBackend implements AudioBackend {
   void pressNext() => _onNext?.call();
   void pressPrevious() => _onPrevious?.call();
 
+  /// Cover art shown in the notification: file id → address.
+  final covers = <String, Uri>{};
+  String? currentId;
+  @override
+  void setCover({required String id, required Uri url, required Map<String, String> headers}) {
+    covers[id] = url;
+  }
+
+  /// The playlist as the car stereo would see it.
+  List<QueueTrack> tracks = const [];
+  int? index;
+  void Function(int index)? _onSelect;
+  void pickTrack(int index) => _onSelect?.call(index);
+
   @override
   void setQueue({
     required bool hasPrevious,
     required bool hasNext,
     void Function()? onPrevious,
     void Function()? onNext,
+    List<QueueTrack> tracks = const [],
+    int? index,
+    void Function(int index)? onSelect,
   }) {
+    this.tracks = tracks;
+    this.index = index;
+    _onSelect = onSelect;
     this.hasPrevious = hasPrevious;
     this.hasNext = hasNext;
     _onPrevious = onPrevious;

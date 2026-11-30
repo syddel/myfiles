@@ -8,7 +8,7 @@ import { api, contentUrl, zipUrl } from '../api'
 import { prefs, savePrefs, setTheme } from '../prefs'
 import { formatDate, formatSize, typeLabel } from '../format'
 import { toast } from '../toast'
-import { addToPlaylist } from '../player'
+import { addToPlaylist, audioFilesIn, playlistById } from '../player'
 import { playlistAddedMessage } from '../audioFormat'
 import { enqueueUploads, filesFromDrop, filesFromInput, onUploadFinished, uploads } from '../uploads'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -23,6 +23,8 @@ import SharesView from './SharesView.vue'
 import AdminView from './AdminView.vue'
 import MiniPlayer from './MiniPlayer.vue'
 import PlaylistView from './PlaylistView.vue'
+import PlaylistsView from './PlaylistsView.vue'
+import PlaylistPicker from './PlaylistPicker.vue'
 import UploadPanel from './UploadPanel.vue'
 import { ROOT_NAME } from '../utils'
 
@@ -36,14 +38,21 @@ function folderFromHash() {
   return m ? Number(m[1]) : props.user.root_id
 }
 
-// '#/shared', '#/playlist' and '#/admin' show those pages instead of the file list.
+// '#/shared', '#/playlists', '#/playlist/<id>' and '#/admin' show those pages instead of the file list.
 function pageFromHash() {
   if (location.hash === '#/shared') return 'shares'
-  if (location.hash === '#/playlist') return 'playlist'
+  if (location.hash === '#/playlists' || location.hash === '#/playlist') return 'playlists'
+  if (location.hash.startsWith('#/playlist/')) return 'playlist'
   if (location.hash === '#/admin' && props.user.is_admin) return 'admin'
   return 'files'
 }
 const page = ref(pageFromHash())
+const hashVersion = ref(0) // (location.hash isn't reactive)
+// On a playlist's page: that playlist (gone, e.g. deleted: the list of playlists).
+const openPlaylist = computed(() => {
+  void hashVersion.value
+  return page.value === 'playlist' ? playlistById(location.hash.slice('#/playlist/'.length)) : null
+})
 const folderId = ref(folderFromHash())
 const folder = ref(null)
 const breadcrumb = ref([])
@@ -56,6 +65,7 @@ function navigate(id) {
 }
 
 function onHashChange() {
+  hashVersion.value++
   const previous = page.value
   page.value = pageFromHash()
   if (page.value !== 'files') {
@@ -230,13 +240,22 @@ function openPlaying(node) {
   preview.value = node
 }
 
-// The audio files among `nodes` (a folder: those directly inside it) go to the end of the playlist.
+// The audio files among `nodes` (a folder: those directly inside it) go to the
+// end of a playlist the user picks (or makes).
+const addingFiles = ref(null)
 async function addNodesToPlaylist(nodes) {
   try {
-    toast(playlistAddedMessage(await addToPlaylist(nodes)))
+    const files = await audioFilesIn(nodes)
+    if (!files.length) toast('There are no audio files to add')
+    else addingFiles.value = files
   } catch (e) {
     toast(e.message, 'error')
   }
+}
+
+function addToPicked(list) {
+  toast(playlistAddedMessage(addToPlaylist(list, addingFiles.value), list.name))
+  addingFiles.value = null
 }
 
 const canAddToPlaylist = (nodes) => nodes.some((n) => n.is_dir || n.kind === 'audio')
@@ -549,12 +568,12 @@ const statusText = computed(() => {
         <Link2 :size="16" /><span class="hidden md:inline">Shared</span>
       </a>
       <a
-        href="#/playlist"
+        href="#/playlists"
         class="btn shrink-0"
-        :class="page === 'playlist' ? 'bg-blue-50 text-blue-700 dark:text-blue-200' : 'btn-ghost'"
-        title="Audio playlist"
+        :class="page === 'playlists' || page === 'playlist' ? 'bg-blue-50 text-blue-700 dark:text-blue-200' : 'btn-ghost'"
+        title="Audio playlists"
       >
-        <ListMusic :size="16" /><span class="hidden md:inline">Playlist</span>
+        <ListMusic :size="16" /><span class="hidden md:inline">Playlists</span>
       </a>
       <a
         v-if="user.is_admin"
@@ -609,7 +628,8 @@ const statusText = computed(() => {
 
     <SharesView v-if="page === 'shares'" @open-folder="navigate" />
     <AdminView v-if="page === 'admin'" :me="user" />
-    <PlaylistView v-if="page === 'playlist'" />
+    <PlaylistView v-if="page === 'playlist' && openPlaylist" :key="openPlaylist.id" :list="openPlaylist" />
+    <PlaylistsView v-if="page === 'playlists' || (page === 'playlist' && !openPlaylist)" />
 
     <!-- Toolbar -->
     <div v-if="page === 'files'" class="flex min-h-14 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 sm:px-5">
@@ -904,6 +924,7 @@ const statusText = computed(() => {
     </div>
 
     <!-- Dialogs -->
+    <PlaylistPicker v-if="addingFiles" @close="addingFiles = null" @pick="addToPicked" />
     <PromptDialog
       v-if="dialog?.type === 'new-folder'"
       title="New folder"

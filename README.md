@@ -1,22 +1,23 @@
 # MyFiles
 
-A self-hosted file storage app (with web and mobile clients). Includes the ability to create a playlist, useful for music and podcasts.
+A small, fast, self-hosted file storage app for a handful of users. It works like a simple Google Drive, with a file-explorer-style list view.
 
-- Register a user (registration can use "open", "invite code", or "admin-only" - set in `.env`)
+- Register (open, invite code, or admin-only)
 - Upload files and whole folders, with drag and drop and per-file progress bars
-- Download files, or whole folders and multi-selections as a zip file.
-- Preview PDFs, text and code, images, audio (MP3, FLAC, ...) and video in the browser.
-- Create folders, rename, move (drag onto a folder or breadcrumb, or use "Move to..."), and delete.
-- Search across all files and folders.
-- Share folders or single files by link: read-only, or (for folders) read & write, so visitors can upload.
-- Use your own name for the app (`APP_NAME` in `.env`).
-- Select folder color (`account menu` -> **Folder color**).
-- Select light or dark theme (account menu -> **Theme**: Light, Dark, or System).
-- Set storage quotas per user (15GB default), managed on the **Admin** page or from the terminal.
+- Download files, or whole folders and multi-selections as a zip (streamed, so there is no size limit or wait)
+- Preview PDFs, text and code, images, audio (MP3, FLAC, …) and video in the browser, with seeking
+- Create folders, rename, move (drag onto a folder or breadcrumb, or use "Move to…"), and delete
+- Search across all your files and folders
+- Audio keeps playing while you browse, in a player bar at the bottom of the page (play/pause, back 10 s / forward 30 s, seek, speed, previous/next). Media keys, phone lock screens and headphone buttons work too, and each audio file continues where you stopped. An audio file's embedded cover art (MP3, M4A, FLAC, Ogg/Opus) shows in the player and on the lock screen
+- Audio **Playlists** (header → **Playlists**): make as many as you like, name, rename and delete them. Add audio files, folders or selections with **Add to playlist** in the ⋮ / right-click menu, or from the audio player, and pick the playlist (or make a new one). A playlist plays one file after another; on its page you can drag to reorder, remove, **Shuffle**, **Repeat** (the whole playlist, or the same file), **Clear** and **Start all from the beginning**. A file that has been deleted is taken out of the playlists when it comes up. Playlists and positions are kept in the browser, per account
+- Share folders or single files with anyone by link: read-only, or (for folders) read & write so visitors can upload
+- Your own name for the app (`APP_NAME` in `.env`), shown on the login screen, in the header and in the browser tab
+- Each user can pick the color of their folder icons (account menu → **Folder color**)
+- Light and dark themes (account menu → **Theme**: Light, Dark, or System to follow the device)
+- Storage quotas per user (15 GB by default), managed on an **Admin** page or from the terminal
 - Sortable list view, multi-select (Ctrl/Shift-click), right-click menu, and keyboard shortcuts
 
-
-**Stack:** Python (FastAPI + SQLAlchemy) · MariaDB · Vue 3 + Vite + Tailwind · Flutter.
+**Stack:** Python (FastAPI + SQLAlchemy) · MariaDB · Vue 3 + Vite + Tailwind.
 It runs as a single process under systemd, behind Apache.
 
 Files are stored on disk under `STORAGE_PATH`, using random names. File names and the folder tree are kept in MariaDB, so renaming and moving are instant and never touch the disk.
@@ -218,6 +219,8 @@ Back up both of these together:
 
 1. The database: `sudo mariadb-dump myfiles > myfiles.sql`
 2. The files: everything in `STORAGE_PATH/files/`
+
+(`STORAGE_PATH/covers/` holds cover art taken from audio files. It doesn't need backing up: it's made again when needed.)
 
 ## Mobile app
 

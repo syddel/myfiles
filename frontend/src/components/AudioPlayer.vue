@@ -1,23 +1,27 @@
 <script setup>
 // The full audio player, shown when an audio file is previewed. Playback goes
 // through the page-wide player, so it carries on after the preview closes.
-import { computed, onMounted, watch } from 'vue'
-import { ListMusic, ListPlus, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { ListMusic, ListPlus, Pause, Play, Repeat, Repeat1, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-vue-next'
 import {
-  BACK_SECONDS, FORWARD_SECONDS, SPEEDS, addToPlaylist, inPlaylist, next, nextInPlaylist, playFile, player,
-  previous, seek, setSpeed, skip, startOver, toggle,
+  BACK_SECONDS, FORWARD_SECONDS, SPEEDS, activePlaylist, addToPlaylist, next, nextInPlaylist, playFile, player,
+  previous, seek, setRepeat, setSpeed, skip, startOver, toggle,
 } from '../player'
 import { formatSize } from '../format'
-import { formatTime, playlistAddedMessage } from '../audioFormat'
+import { NEXT_REPEAT, REPEAT_LABELS, formatTime, playlistAddedMessage } from '../audioFormat'
 import { toast } from '../toast'
-import FileIcon from './FileIcon.vue'
+import { coverUrl } from '../api'
+import CoverArt from './CoverArt.vue'
+import PlaylistPicker from './PlaylistPicker.vue'
 
 const props = defineProps({ node: Object })
 // follow: the playlist moved on to another file (the preview shows that one instead)
 const emit = defineEmits(['follow'])
 
 const current = computed(() => player.node?.id === props.node.id)
-const index = computed(() => player.playlist.findIndex((e) => e.id === props.node.id))
+const list = computed(() => activePlaylist())
+const index = computed(() => (current.value && list.value ? list.value.entries.findIndex((e) => e.id === props.node.id) : -1))
+const picking = ref(false)
 
 onMounted(() => playFile(props.node))
 watch(() => props.node.id, () => playFile(props.node))
@@ -30,18 +34,15 @@ watch(
   },
 )
 
-async function add() {
-  try {
-    toast(playlistAddedMessage(await addToPlaylist([props.node])))
-  } catch (e) {
-    toast(e.message, 'error')
-  }
+function add(list) {
+  picking.value = false
+  toast(playlistAddedMessage(addToPlaylist(list, [props.node]), list.name))
 }
 </script>
 
 <template>
   <div class="w-full max-w-lg rounded-xl bg-white/5 p-6 text-center sm:p-8">
-    <FileIcon kind="audio" :size="64" class="mx-auto mb-4" />
+    <CoverArt :src="coverUrl(node.id)" :icon-size="64" class="mx-auto mb-4 h-48 w-48 rounded-lg sm:h-56 sm:w-56" />
     <p class="mb-1 font-medium break-words">{{ node.name }}</p>
     <p class="mb-4 text-xs text-slate-400">{{ formatSize(node.size) }}</p>
 
@@ -108,10 +109,23 @@ async function add() {
       >
         <SkipForward :size="20" />
       </button>
-      <a href="#/playlist" class="rounded-full p-2 hover:bg-white/10" title="Playlist"><ListMusic :size="20" /></a>
+      <button
+        v-if="index >= 0"
+        class="rounded-full p-2 hover:bg-white/10"
+        :class="list.repeat !== 'off' ? 'text-blue-300' : ''"
+        :title="REPEAT_LABELS[list.repeat]"
+        :aria-pressed="list.repeat !== 'off'"
+        @click="setRepeat(list, NEXT_REPEAT[list.repeat])"
+      >
+        <Repeat1 v-if="list.repeat === 'one'" :size="20" /><Repeat v-else :size="20" />
+      </button>
+      <a :href="index >= 0 ? `#/playlist/${list.id}` : '#/playlists'" class="rounded-full p-2 hover:bg-white/10" title="Playlist">
+        <ListMusic :size="20" />
+      </a>
     </div>
 
-    <p v-if="index >= 0" class="mt-4 text-sm text-slate-400">{{ index + 1 }} of {{ player.playlist.length }} in the playlist</p>
-    <button v-else class="btn mt-4 text-blue-300 hover:bg-white/10" @click="add"><ListPlus :size="16" /> Add to playlist</button>
+    <p v-if="index >= 0" class="mt-4 text-sm text-slate-400">{{ index + 1 }} of {{ list.entries.length }} in “{{ list.name }}”</p>
+    <button v-else class="btn mt-4 text-blue-300 hover:bg-white/10" @click="picking = true"><ListPlus :size="16" /> Add to playlist</button>
+    <PlaylistPicker v-if="picking" class="text-left text-slate-900" @close="picking = false" @pick="add" />
   </div>
 </template>

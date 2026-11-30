@@ -8,6 +8,7 @@ import '../screens/now_playing_screen.dart';
 import '../screens/playlist_screen.dart';
 import '../state/now_playing.dart';
 import '../state/playlist.dart';
+import 'cover_art.dart';
 import 'node_actions.dart' show addToPlaylist;
 
 String formatTime(Duration d) {
@@ -55,7 +56,8 @@ class _AudioPlayerViewState extends State<AudioPlayerView> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<NowPlaying>();
-    final playlist = context.watch<Playlist>();
+    context.watch<Playlists>();
+    final playlist = player.playlist;
     final theme = Theme.of(context);
     final node = widget.follow ? (player.node ?? widget.node) : widget.node;
     final current = player.node?.id == node.id;
@@ -78,14 +80,19 @@ class _AudioPlayerViewState extends State<AudioPlayerView> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 160,
-                      height: 160,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(24),
+                    CoverArt(
+                      cover: current ? player.cover : null,
+                      size: 240,
+                      radius: 16,
+                      placeholder: Container(
+                        width: 240,
+                        height: 240,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Icon(Icons.music_note_rounded, size: 120, color: theme.colorScheme.onPrimaryContainer),
                       ),
-                      child: Icon(Icons.music_note_rounded, size: 96, color: theme.colorScheme.onPrimaryContainer),
                     ),
                     const SizedBox(height: 20),
                     Text(
@@ -209,8 +216,12 @@ class _AudioPlayerViewState extends State<AudioPlayerView> {
                 IconButton(
                   tooltip: 'Playlist',
                   icon: const Icon(Icons.queue_music),
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistScreen())),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          player.inPlaylist ? PlaylistScreen(playlist: player.playlist) : const PlaylistsScreen(),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -236,22 +247,31 @@ class _AudioPlayerViewState extends State<AudioPlayerView> {
             icon: const Icon(Icons.skip_previous),
             onPressed: player.previous,
           ),
-          Text(
-            '${index + 1} of ${playlist.length} in the playlist',
-            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          Flexible(
+            child: Text(
+              '${index + 1} of ${playlist.length} in "${playlist.name}"',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
           ),
           IconButton(
             tooltip: 'Next in playlist',
             icon: const Icon(Icons.skip_next),
             onPressed: player.nextInPlaylist == null ? null : player.next,
           ),
+          Builder(
+            builder: (context) {
+              final (nextRepeat, icon, label) = repeatButton(playlist.repeat);
+              return IconButton(
+                tooltip: label,
+                isSelected: playlist.repeat != Repeat.off,
+                icon: Icon(icon),
+                onPressed: () => playlist.setRepeat(nextRepeat),
+              );
+            },
+          ),
         ],
-      );
-    }
-    if (playlist.contains(node.id)) {
-      return Padding(
-        padding: const EdgeInsets.all(12),
-        child: Text('In the playlist', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
       );
     }
     return TextButton.icon(

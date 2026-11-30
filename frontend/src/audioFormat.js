@@ -7,10 +7,15 @@ export function formatTime(seconds) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-// The message after "Add to playlist": { found, added } from addToPlaylist().
-export function playlistAddedMessage({ found, added }) {
-  if (!found) return 'There are no audio files to add'
-  if (!added) return found === 1 ? 'Already in the playlist' : 'Those are all in the playlist already'
+// The message after "Add to playlist": { found, added } from addToPlaylist(), and the playlist's name.
+export function playlistAddedMessage({ found, added }, name) {
+  const list = `“${name}”`
+  if (!added) return found === 1 ? `Already in ${list}` : `Those are all in ${list} already`
   const already = found - added
-  return `Added ${plural(added, 'file')} to the playlist${already ? ` (${already} already in it)` : ''}`
+  return `Added ${plural(added, 'file')} to ${list}${already ? ` (${already} already in it)` : ''}`
 }
+
+// "Repeat: off" etc., and the mode the repeat button switches to.
+export const REPEAT_LABELS = { off: 'Repeat: off', all: 'Repeat: the whole playlist', one: 'Repeat: this file' }
+export const NEXT_REPEAT = { off: 'all', all: 'one', one: 'off' }
+export const REPEAT_MESSAGES = { off: 'Repeat off', all: 'Repeating the playlist', one: 'Repeating the same file' }

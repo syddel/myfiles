@@ -321,7 +321,7 @@ class _FolderScreenState extends State<FolderScreen> {
         IconButton(
           tooltip: 'Playlist',
           icon: const Icon(Icons.queue_music),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistScreen())),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistsScreen())),
         ),
         IconButton(tooltip: 'Sort', icon: const Icon(Icons.sort), onPressed: _openSort),
         IconButton(

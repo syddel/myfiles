@@ -4,6 +4,7 @@
 import { ref, watch } from 'vue'
 import { Download } from 'lucide-vue-next'
 import FileIcon from './FileIcon.vue'
+import CoverArt from './CoverArt.vue'
 
 // Show at most this much of a text file.
 const TEXT_LIMIT = 1024 * 1024
@@ -14,6 +15,7 @@ const props = defineProps({
   downloadUrl: String,
   dark: Boolean, // light-on-dark styling for the full-screen preview
   autoplay: Boolean,
+  coverUrl: String, // an audio file's cover art
 })
 
 const text = ref('')
@@ -45,7 +47,7 @@ watch(() => props.node.id, () => props.node.kind === 'text' && loadText(), { imm
     class="w-full max-w-lg rounded-xl p-8 text-center"
     :class="dark ? 'bg-white/5' : 'border border-slate-200 bg-slate-50'"
   >
-    <FileIcon kind="audio" :size="64" class="mx-auto mb-6" />
+    <CoverArt :src="coverUrl" :icon-size="64" class="mx-auto mb-6 h-48 w-48 rounded-lg sm:h-56 sm:w-56" />
     <audio :src="url" controls :autoplay="autoplay" class="w-full" />
   </div>
   <iframe v-else-if="node.kind === 'pdf'" :key="node.id" :src="url" class="h-full w-full max-w-5xl rounded border-0 bg-white" />

@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import '../util/file_actions.dart';
 import '../util/format.dart';
 import 'dialogs.dart';
+import 'playlist_dialogs.dart';
 import 'folder_picker.dart';
 import 'share_sheet.dart';
 import 'toast.dart';
@@ -137,13 +138,12 @@ List<PopupMenuEntry<NodeAction>> nodeMenuItems(Node node) {
   ];
 }
 
-/// Add the audio files among [nodes] to the end of the playlist. A folder adds
-/// the audio files directly inside it, by name. (A new playlist is started by
-/// clearing the old one on the playlist screen.)
+/// Add the audio files among [nodes] to the end of a playlist the user picks
+/// (or makes). A folder adds the audio files directly inside it, by name.
 Future<void> addToPlaylist(BuildContext context, List<Node> nodes) async {
   final app = context.read<AppState>();
-  final playlist = app.nowPlaying?.playlist;
-  if (playlist == null) return;
+  final playlists = app.nowPlaying?.playlists;
+  if (playlists == null) return;
   final files = <Node>[];
   try {
     for (final n in nodes) {
@@ -169,13 +169,21 @@ Future<void> addToPlaylist(BuildContext context, List<Node> nodes) async {
     return;
   }
 
+  final playlist = await choosePlaylist(context, playlists);
+  if (playlist == null) return;
   final added = await playlist.add(files);
+  // The file playing (on its own) was added: the playlist follows on from it.
+  final player = app.nowPlaying;
+  if (player != null && player.node != null && !player.inPlaylist && playlist.contains(player.node!.id)) {
+    await playlists.setActive(playlist);
+  }
   final already = files.length - added;
+  final name = '"${playlist.name}"';
   final String text;
   if (added == 0) {
-    text = files.length == 1 ? 'Already in the playlist' : 'Those are all in the playlist already';
+    text = files.length == 1 ? 'Already in $name' : 'Those are all in $name already';
   } else {
-    text = 'Added ${plural(added, 'file')} to the playlist${already > 0 ? ' ($already already in it)' : ''}';
+    text = 'Added ${plural(added, 'file')} to $name${already > 0 ? ' ($already already in it)' : ''}';
   }
   if (context.mounted) {
     showToast(context, text, icon: added == 0 ? Icons.info_outline : Icons.playlist_add_check);

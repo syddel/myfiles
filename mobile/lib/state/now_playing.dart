@@ -15,19 +15,24 @@ class NowPlaying extends ChangeNotifier {
     this.backend,
     this.storage, {
     required this.scope,
-    Playlist? playlist,
+    Playlists? playlists,
     this.retryDelays = defaultRetryDelays,
     this.pauseRelease = defaultPauseRelease,
-  }) : playlist = playlist ?? Playlist(storage, scope: scope) {
+  }) : playlists = playlists ?? Playlists(storage, scope: scope) {
     _changes = backend.changes.listen((_) => _changed());
-    this.playlist.addListener(_playlistChanged);
+    this.playlists.addListener(_playlistChanged);
   }
 
   final AudioBackend backend;
   final AppStorage storage;
 
-  /// The user's playlist. Files in it play one after another.
-  final Playlist playlist;
+  /// The user's playlists.
+  final Playlists playlists;
+
+  /// The playlist playing (or last played). Files in it play one after another.
+  /// (An empty one if there's none.)
+  Playlist get playlist => playlists.active ?? _noPlaylist;
+  static final _noPlaylist = Playlist(id: '', name: '');
 
   /// For loading the next file in the playlist.
   ApiClient? _api;
@@ -75,6 +80,13 @@ class NowPlaying extends ChangeNotifier {
 
   Node? node;
 
+  /// The embedded cover art of the file playing, once loaded (null: none, or not yet).
+  Uint8List? get cover => node == null ? null : _covers[node!.id];
+
+  /// Covers already fetched (file id → picture, or null for none), most recent last.
+  final _covers = <int, Uint8List?>{}; // (keeps insertion order)
+  static const _coversKept = 30;
+
   /// Set when playback picked up from a saved position (cleared when you seek).
   Duration? resumedFrom;
   double speed = 1;
@@ -107,6 +119,7 @@ class NowPlaying extends ChangeNotifier {
   Duration get position => backend.position;
   Duration? get duration => backend.duration;
   String? get error {
+    if (node != null && node!.id == _missingId) return missingMessage;
     final message = node == null ? null : backend.error;
     if (message == null) return null;
     final detail = _errorDetail;
@@ -122,8 +135,24 @@ class NowPlaying extends ChangeNotifier {
 
   /// The current file is in the playlist, so the next one follows it.
   bool get inPlaylist => node != null && playlist.contains(node!.id);
-  PlaylistEntry? get nextInPlaylist => node == null ? null : playlist.after(node!.id);
-  PlaylistEntry? get previousInPlaylist => node == null ? null : playlist.before(node!.id);
+
+  /// The file after the current one (with repeat on, the first one after the last).
+  PlaylistEntry? get nextInPlaylist => node == null ? null : _after(node!.id);
+  PlaylistEntry? get previousInPlaylist {
+    final current = node;
+    if (current == null || !playlist.contains(current.id)) return null;
+    return playlist.before(current.id) ?? (playlist.repeat == Repeat.all ? playlist.entries.last : null);
+  }
+
+  PlaylistEntry? _after(int fileId) {
+    if (!playlist.contains(fileId)) return null;
+    return playlist.after(fileId) ?? (playlist.repeat == Repeat.all ? playlist.entries.first : null);
+  }
+
+  /// The playlist file that was playing turned out not to exist any more, so it
+  /// was taken out of the playlists (see [_removeIfMissing]).
+  int? _missingId;
+  static const missingMessage = 'This file no longer exists, so it was removed from the playlist';
 
   String _key(int fileId) => 'audio_pos:$scope:$fileId';
 
@@ -154,12 +183,14 @@ class NowPlaying extends ChangeNotifier {
     await _savePosition();
     _cancelRetry();
     _errorDetail = null;
+    _missingId = null;
     node = file;
     _loadedId = null;
     resumedFrom = null;
     _completionHandled = false;
     _updateQueue();
     notifyListeners();
+    unawaited(_loadCover(api, file));
     final saved = await savedPosition(file.id);
     final start = saved != null && saved >= minResume ? saved : Duration.zero;
     _lastGood = start;
@@ -174,6 +205,9 @@ class NowPlaying extends ChangeNotifier {
     );
     if (node?.id != file.id) return; // another file was chosen meanwhile
     _loadedId = file.id;
+    if ((backend.interrupted || backend.error != null) && await _removeIfMissing(api, file, automatic: automatic)) {
+      return;
+    }
     if (backend.interrupted) return; // couldn't load it: reconnecting (see _changed)
     if (backend.error != null) {
       notifyListeners();
@@ -254,9 +288,13 @@ class NowPlaying extends ChangeNotifier {
     _changed();
   }
 
-  /// Play the playlist from the file you were on (at its saved position), or from [entry].
-  Future<void> playPlaylist(ApiClient api, {PlaylistEntry? entry}) async {
-    final start = entry ?? playlist.current;
+  /// Play [list] (by default the active playlist) from the file you were on in
+  /// it (at its saved position), or from [entry].
+  Future<void> playPlaylist(ApiClient api, {Playlist? list, PlaylistEntry? entry}) async {
+    list ??= playlists.active;
+    if (list == null) return;
+    await playlists.setActive(list);
+    final start = entry ?? list.current;
     if (start != null) await playFile(api, start.toNode());
   }
 
@@ -329,8 +367,12 @@ class NowPlaying extends ChangeNotifier {
       resumedFrom = null;
       storage.write(_key(node!.id), null);
       _lastSave = DateTime.now();
-      // In the playlist: on to the next file.
-      if (inPlaylist && nextInPlaylist != null) scheduleMicrotask(() => next(automatic: true));
+      // In the playlist: the same file again (repeat one), or on to the next.
+      if (inPlaylist && playlist.repeat == Repeat.one) {
+        scheduleMicrotask(play);
+      } else if (inPlaylist && nextInPlaylist != null) {
+        scheduleMicrotask(() => next(automatic: true));
+      }
     }
     if (backend.playing) {
       _ticker ??= _startTicker();
@@ -418,15 +460,32 @@ class NowPlaying extends ChangeNotifier {
 
   /// Tell the notification which playlist buttons to show.
   void _updateQueue() {
+    final current = node;
+    final index = current == null ? -1 : playlist.entries.indexWhere((e) => e.id == current.id);
+    final inPlaylist = index >= 0;
     final hasPrevious = previousInPlaylist != null;
     final hasNext = nextInPlaylist != null;
     backend.setQueue(
       hasPrevious: hasPrevious,
       hasNext: hasNext,
-      // (From the notification / lock screen: often with the screen off.)
-      onPrevious: hasPrevious ? () => previous(automatic: true) : null,
+      // (From the notification / lock screen / car: often with the screen off.)
+      // In the playlist, previous always works: on the first file it goes back
+      // to the start.
+      onPrevious: hasPrevious || inPlaylist ? () => previous(automatic: true) : null,
       onNext: hasNext ? () => next(automatic: true) : null,
+      // The whole playlist, so a car stereo can list it ("2 of 7") and play any of it.
+      tracks: inPlaylist ? [for (final e in playlist.entries) QueueTrack(id: '${e.id}', title: e.name)] : const [],
+      index: inPlaylist ? index : null,
+      onSelect: inPlaylist ? _playTrack : null,
     );
+  }
+
+  /// A track picked from the playlist on the car stereo (or another device).
+  void _playTrack(int index) {
+    final entries = playlist.entries;
+    final api = _api;
+    if (api == null || index < 0 || index >= entries.length) return;
+    playFile(api, entries[index].toNode(), automatic: true);
   }
 
   // ------------------------------------------------------------ reconnecting
@@ -497,6 +556,27 @@ class NowPlaying extends ChangeNotifier {
     if (node?.id == file.id) _loadedId = file.id;
   }
 
+  /// [file] failed to load. If it's in a playlist and no longer exists on the
+  /// server, take it out of every playlist and (when the playlist moved on by
+  /// itself) carry on with the next file. Returns whether it was missing.
+  Future<bool> _removeIfMissing(ApiClient api, Node file, {required bool automatic}) async {
+    if (!playlists.containsFile(file.id)) return false;
+    if (!await api.isMissing(file.id) || node?.id != file.id || _disposed) return false;
+    final upNext = _after(file.id);
+    _cancelRetry();
+    if (backend.interrupted) await backend.giveUp(null);
+    await playlists.removeFile(file.id);
+    if (node?.id != file.id) return true;
+    if (automatic && upNext != null && upNext.id != file.id) {
+      await playFile(api, upNext.toNode(), automatic: true);
+    } else {
+      _missingId = file.id;
+      _updateQueue();
+      notifyListeners();
+    }
+    return true;
+  }
+
   /// Ask the server why [file] failed, and add the answer to [error].
   Future<void> _diagnose(Node file) async {
     final api = _api;
@@ -514,6 +594,24 @@ class NowPlaying extends ChangeNotifier {
     _retryFrom = null;
   }
 
+  /// Fetch [file]'s cover art (once), for the players and the notification.
+  Future<void> _loadCover(ApiClient api, Node file) async {
+    if (!_covers.containsKey(file.id)) {
+      try {
+        final picture = await api.cover(file.id);
+        _covers[file.id] = picture;
+        while (_covers.length > _coversKept) {
+          _covers.remove(_covers.keys.first);
+        }
+      } on ApiException {
+        return; // offline etc.: tried again next time the file is played
+      }
+    }
+    if (_disposed || node?.id != file.id || _covers[file.id] == null) return;
+    backend.setCover(id: '${file.id}', url: api.coverUrl(file.id), headers: api.mediaHeaders);
+    notifyListeners();
+  }
+
   bool _disposed = false;
 
   @override
@@ -521,7 +619,7 @@ class NowPlaying extends ChangeNotifier {
     _disposed = true;
     _retryTimer?.cancel();
     _pauseReleaseTimer?.cancel();
-    playlist.removeListener(_playlistChanged);
+    playlists.removeListener(_playlistChanged);
     _ticker?.cancel();
     _changes?.cancel();
     super.dispose();

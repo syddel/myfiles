@@ -502,6 +502,33 @@ def file_response(storage: Storage, node: Node, download: bool) -> FileResponse:
     )
 
 
+def cover_response(storage: Storage, node: Node) -> Response:
+    """The cover art embedded in an audio file, as a JPEG (404 if it has none)."""
+    if node.is_dir or file_kind(node.name, node.mime_type) != "audio":
+        raise HTTPException(404, "No cover")
+    path = storage.path_for(node.user_id, node.storage_key)
+    if not path.is_file():
+        raise HTTPException(404, "File content is missing from storage")
+    data = storage.covers.get(node.user_id, node.storage_key, path)
+    # A file's content (so its cover) never changes: let clients keep it.
+    if data is None:
+        raise HTTPException(404, "No cover", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(
+        data, media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/files/{file_id}/cover")
+def file_cover(
+    file_id: int,
+    request: Request,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    return cover_response(request.app.state.storage, get_node(db, user, file_id))
+
+
 @router.get("/files/{file_id}/content")
 def file_content(
     file_id: int,

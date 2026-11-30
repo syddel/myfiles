@@ -33,19 +33,41 @@ class PlaylistEntry {
   );
 }
 
-/// The user's one audio playlist, kept on the device (per server and account),
-/// with the file they were last on.
+/// What happens at the end of a file (and of the playlist).
+enum Repeat {
+  /// Stop after the last file.
+  off,
+
+  /// After the last file, start again from the first.
+  all,
+
+  /// Play the same file again.
+  one,
+}
+
+/// One of the user's named audio playlists, with the file they were last on.
+/// Kept on the device by [Playlists].
 class Playlist extends ChangeNotifier {
-  Playlist(this.storage, {required this.scope});
+  Playlist({
+    required this.id,
+    required String name,
+    Repeat repeat = Repeat.off,
+    Iterable<PlaylistEntry> entries = const [],
+    int? current,
+  }) : _name = name, // ignore: prefer_initializing_formals
+       _repeat = repeat, // ignore: prefer_initializing_formals
+       _currentId = current {
+    _entries.addAll(entries);
+  }
 
-  final AppStorage storage;
-  final String scope;
-
+  final String id;
+  String _name;
+  Repeat _repeat;
   final _entries = <PlaylistEntry>[];
   int? _currentId;
 
-  String get _key => 'playlist:$scope';
-
+  String get name => _name;
+  Repeat get repeat => _repeat;
   List<PlaylistEntry> get entries => List.unmodifiable(_entries);
   bool get isEmpty => _entries.isEmpty;
   int get length => _entries.length;
@@ -66,32 +88,12 @@ class Playlist extends ChangeNotifier {
     return i > 0 ? _entries[i - 1] : null;
   }
 
-  Future<void> load() async {
-    final raw = await storage.read(_key);
-    if (raw == null) return;
-    try {
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      _entries
-        ..clear()
-        ..addAll([for (final e in data['entries'] as List) PlaylistEntry.fromJson(e as Map<String, dynamic>)]);
-      _currentId = data['current'] as int?;
-      notifyListeners();
-    } catch (_) {
-      // Unreadable: start again.
-    }
-  }
+  /// Set by [Playlists]: saves all the playlists.
+  Future<void> Function()? _save;
 
   Future<void> _changed() async {
     notifyListeners();
-    await storage.write(
-      _key,
-      _entries.isEmpty
-          ? null
-          : jsonEncode({
-              'entries': [for (final e in _entries) e.toJson()],
-              'current': _currentId,
-            }),
-    );
+    await _save?.call();
   }
 
   /// Add audio [files] to the end, skipping ones already there. Returns how many were added.
@@ -113,6 +115,7 @@ class Playlist extends ChangeNotifier {
   }
 
   Future<void> remove(int fileId) async {
+    if (!contains(fileId)) return;
     _entries.removeWhere((e) => e.id == fileId);
     if (_currentId == fileId) _currentId = null;
     await _changed();
@@ -144,4 +147,151 @@ class Playlist extends ChangeNotifier {
     _currentId = null;
     await _changed();
   }
+
+  Future<void> rename(String name) async {
+    _name = name.trim();
+    await _changed();
+  }
+
+  Future<void> setRepeat(Repeat repeat) async {
+    _repeat = repeat;
+    await _changed();
+  }
+
+  Map<String, dynamic> _toJson() => {
+    'id': id,
+    'name': _name,
+    'repeat': _repeat.name,
+    'entries': [for (final e in _entries) e.toJson()],
+    'current': _currentId,
+  };
+
+  static Playlist _fromJson(Map<String, dynamic> j) => Playlist(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? 'Playlist',
+    repeat: Repeat.values.asNameMap()[j['repeat']] ?? Repeat.off,
+    entries: [for (final e in j['entries'] as List? ?? const []) PlaylistEntry.fromJson(e as Map<String, dynamic>)],
+    current: j['current'] as int?,
+  );
+}
+
+/// All the user's playlists, kept on the device (per server and account), and
+/// which one is playing (or was last played): the [active] one.
+class Playlists extends ChangeNotifier {
+  Playlists(this.storage, {required this.scope});
+
+  final AppStorage storage;
+  final String scope;
+
+  final _lists = <Playlist>[];
+  String? _activeId;
+
+  String get _key => 'playlists:$scope';
+
+  /// Where the single playlist of earlier versions was kept.
+  String get _oldKey => 'playlist:$scope';
+
+  /// In the order they were made.
+  List<Playlist> get all => List.unmodifiable(_lists);
+  bool get isEmpty => _lists.isEmpty;
+
+  /// The playlist playing, or last played.
+  Playlist? get active => byId(_activeId);
+
+  Playlist? byId(String? id) => id == null ? null : _lists.where((p) => p.id == id).firstOrNull;
+
+  /// The name of a playlist other than [except] that's called [name] (ignoring case), if any.
+  bool nameTaken(String name, {Playlist? except}) =>
+      _lists.any((p) => p != except && p.name.toLowerCase() == name.trim().toLowerCase());
+
+  /// A name for a new playlist that isn't taken ("Playlist", "Playlist 2", ...).
+  String suggestName() {
+    if (!nameTaken('Playlist')) return 'Playlist';
+    var n = 2;
+    while (nameTaken('Playlist $n')) {
+      n++;
+    }
+    return 'Playlist $n';
+  }
+
+  Future<void> load() async {
+    final raw = await storage.read(_key);
+    try {
+      if (raw != null) {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        for (final p in data['lists'] as List) {
+          _adopt(Playlist._fromJson(p as Map<String, dynamic>));
+        }
+        _activeId = data['active'] as String?;
+      } else {
+        // The single playlist of earlier versions becomes one called "Playlist".
+        final old = await storage.read(_oldKey);
+        if (old != null) {
+          final data = jsonDecode(old) as Map<String, dynamic>;
+          final list = Playlist._fromJson({...data, 'id': _newId(), 'name': 'Playlist'});
+          _adopt(list);
+          _activeId = list.id;
+          await _save();
+          await storage.write(_oldKey, null);
+        }
+      }
+    } catch (_) {
+      // Unreadable: start again.
+    }
+    notifyListeners();
+  }
+
+  void _adopt(Playlist p) {
+    p._save = _save;
+    p.addListener(notifyListeners);
+    _lists.add(p);
+  }
+
+  int _ids = 0;
+  String _newId() => '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_ids++).toRadixString(36)}';
+
+  Future<void> _save() => storage.write(
+    _key,
+    _lists.isEmpty
+        ? null
+        : jsonEncode({
+            'active': _activeId,
+            'lists': [for (final p in _lists) p._toJson()],
+          }),
+  );
+
+  /// A new, empty playlist called [name].
+  Future<Playlist> create(String name) async {
+    final list = Playlist(id: _newId(), name: name.trim());
+    _adopt(list);
+    notifyListeners();
+    await _save();
+    return list;
+  }
+
+  /// Delete [list] (the files in it aren't touched).
+  Future<void> delete(Playlist list) async {
+    if (!_lists.remove(list)) return;
+    list.removeListener(notifyListeners);
+    if (_activeId == list.id) _activeId = null;
+    notifyListeners();
+    await _save();
+  }
+
+  /// [list] is the one playing.
+  Future<void> setActive(Playlist? list) async {
+    if (_activeId == list?.id) return;
+    _activeId = list?.id;
+    notifyListeners();
+    await _save();
+  }
+
+  /// Take [fileId] out of every playlist (e.g. the file no longer exists).
+  Future<void> removeFile(int fileId) async {
+    for (final p in _lists) {
+      await p.remove(fileId);
+    }
+  }
+
+  bool containsFile(int fileId) => _lists.any((p) => p.contains(fileId));
 }

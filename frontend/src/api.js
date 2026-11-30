@@ -79,6 +79,7 @@ export function shareApi(token) {
     unlock: (password) => request('POST', `${base}/unlock`, { password }),
     folder: (id) => request('GET', `${base}/folders/${id}`),
     contentUrl: (id, download = false) => `api/${base}/files/${id}/content${download ? '?download=1' : ''}`,
+    coverUrl: (id) => `api/${base}/files/${id}/cover`,
     zipUrl: (ids) => `api/${base}/zip?${ids.map((id) => `ids=${id}`).join('&')}`,
     uploadEndpoint: `api/${base}/upload`,
   }
@@ -99,6 +100,11 @@ export function zipUrl(ids) {
 
 export function contentUrl(id, download = false) {
   return `api/files/${id}/content${download ? '?download=1' : ''}`
+}
+
+// An audio file's embedded cover art (404 if it has none).
+export function coverUrl(id) {
+  return `api/files/${id}/cover`
 }
 
 // Upload one file with progress reporting. fetch() can't report upload
