@@ -1,6 +1,6 @@
 # MyFiles
 
-A small, fast, self-hosted file storage app for a handful of users. It works like a simple Google Drive, with a file-explorer-style list view.
+A small, fast, self-hosted file storage app.
 
 - Register (open, invite code, or admin-only)
 - Upload files and whole folders, with drag and drop and per-file progress bars
