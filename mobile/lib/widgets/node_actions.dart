@@ -6,6 +6,7 @@ import '../api/models.dart';
 import '../screens/folder_screen.dart';
 import '../screens/preview_screen.dart';
 import '../state/app_state.dart';
+import '../state/playlist.dart';
 import '../util/file_actions.dart';
 import '../util/format.dart';
 import 'dialogs.dart';
@@ -98,6 +99,7 @@ Future<bool> moveNodes(BuildContext context, List<Node> nodes) async {
 /// Confirm, then delete. Returns true if deleted.
 Future<bool> deleteNodes(BuildContext context, List<Node> nodes) async {
   final api = context.read<AppState>().api!;
+  final playlists = context.read<Playlists>();
   final what = nodes.length == 1 ? '"${nodes.first.name}"' : '${nodes.length} items';
   final hasFolder = nodes.any((n) => n.isDir);
   final ok = await confirm(
@@ -110,7 +112,15 @@ Future<bool> deleteNodes(BuildContext context, List<Node> nodes) async {
     destructive: true,
   );
   if (!ok) return false;
-  await api.delete([for (final n in nodes) n.id]);
+  final files = await api.delete([for (final n in nodes) n.id]);
+  // Deleted audio files (including those inside deleted folders) leave the playlists too.
+  await playlists.removeFiles(
+    files ??
+        [
+          for (final n in nodes)
+            if (!n.isDir) n.id,
+        ],
+  );
   if (context.mounted) showMessage(context, 'Deleted $what');
   return true;
 }

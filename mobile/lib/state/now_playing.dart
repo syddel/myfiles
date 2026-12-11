@@ -220,6 +220,11 @@ class NowPlaying extends ChangeNotifier {
 
   Future<void> play() async {
     if (node == null) return;
+    final api = _api;
+    if (playlistFinished && api != null && playlist.entries.first.id != node!.id) {
+      // The playlist played to the end: start it again from the first file.
+      return playFile(api, playlist.entries.first.toNode());
+    }
     if (_reloadOnPlay) {
       // Paused while reconnecting, or released after a long pause: load it again where it was.
       _reloadOnPlay = false;
@@ -293,10 +298,20 @@ class NowPlaying extends ChangeNotifier {
   Future<void> playPlaylist(ApiClient api, {Playlist? list, PlaylistEntry? entry}) async {
     list ??= playlists.active;
     if (list == null) return;
+    final finished = playlists.active == list && playlistFinished;
     await playlists.setActive(list);
-    final start = entry ?? list.current;
+    // After the last file has finished, the playlist starts again from the first.
+    final start = entry ?? (finished ? list.entries.firstOrNull : list.current);
     if (start != null) await playFile(api, start.toNode());
   }
+
+  /// The playlist has played to the end: its last file finished, and nothing follows (repeat is off).
+  bool get playlistFinished =>
+      inPlaylist &&
+      backend.completed &&
+      _loadedId == node!.id &&
+      nextInPlaylist == null &&
+      playlist.repeat != Repeat.one;
 
   /// Next file in the playlist. [automatic]: see [playFile].
   Future<void> next({bool automatic = false}) async {

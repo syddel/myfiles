@@ -109,6 +109,30 @@ def test_delete_folder_recursively(client, user, settings):
     assert client.get(f"/api/files/{keep['id']}/content").status_code == 200
 
 
+def test_delete_reports_the_files_it_removed(client, user):
+    root = user["root_id"]
+    inside = [upload(client, root, f"f{i}.mp3", relative_dir="a/b") for i in range(2)]
+    loose = upload(client, root, "loose.mp3")
+    a = listing(client, root)["a"]
+    r = client.post("/api/nodes/delete", json={"ids": [a["id"], loose["id"]]}).json()
+    assert sorted(r["file_ids"]) == sorted([f["id"] for f in inside] + [loose["id"]])
+
+
+def test_existing_files(client, user, settings):
+    root = user["root_id"]
+    kept = upload(client, root, "kept.mp3")
+    gone = upload(client, root, "gone.mp3")
+    folder = client.post("/api/folders", json={"parent_id": root, "name": "dir"}).json()
+    client.post("/api/nodes/delete", json={"ids": [gone["id"]]})
+    ids = [kept["id"], gone["id"], folder["id"], 999999]
+    assert client.post("/api/files/existing", json={"ids": ids}).json() == {"ids": [kept["id"]]}
+    assert client.post("/api/files/existing", json={"ids": []}).json() == {"ids": []}
+    # Another user's files don't count as existing.
+    other = make_client(settings)
+    other.post("/api/auth/register", json={"username": "bob", "password": "12345678"})
+    assert other.post("/api/files/existing", json={"ids": [kept["id"]]}).json() == {"ids": []}
+
+
 def test_search(client, user):
     root = user["root_id"]
     upload(client, root, "Holiday Photo.jpg", relative_dir="Trips/Italy")

@@ -40,6 +40,17 @@ void main() {
     late Playlists playlists;
     setUp(() => playlists = Playlists(storage, scope: 's|1'));
 
+    test('removeFiles takes files out of every playlist', () async {
+      final a = await playlists.create('A');
+      final b = await playlists.create('B');
+      await a.add([_audio(1), _audio(2), _audio(3)]);
+      await b.add([_audio(3), _audio(4)]);
+      await playlists.removeFiles([3, 1, 99]);
+      expect([for (final e in a.entries) e.id], [2]);
+      expect([for (final e in b.entries) e.id], [4]);
+      expect(playlists.containsFile(3), isFalse);
+    });
+
     List<int> ids(Playlist p) => [for (final e in p.entries) e.id];
 
     test('several named playlists, kept between launches', () async {
@@ -367,6 +378,34 @@ void main() {
       await finish();
       expect(player.node!.id, 3);
       expect(audio.playing, isFalse);
+    });
+
+    test('after the playlist has played to the end, play starts it again from the first file', () async {
+      await player.playPlaylist(api, list: list, entry: list.entries[2]);
+      await finish();
+      expect(player.node!.id, 3);
+      expect(player.playlistFinished, isTrue);
+      await player.playPlaylist(api, list: list); // the playlist screen's button
+      expect(player.node!.id, 1);
+      expect(audio.playing, isTrue);
+      expect(audio.log, contains('open ep1.mp3 at 0s'));
+      expect(player.playlistFinished, isFalse);
+
+      // The player's own play button (mini player, notification) too.
+      await player.playPlaylist(api, list: list, entry: list.entries[2]);
+      await finish();
+      await player.play();
+      expect(player.node!.id, 1);
+      expect(audio.playing, isTrue);
+    });
+
+    test('a file played to the end outside the playlist just plays again', () async {
+      await player.playFile(api, _audio(9));
+      await finish();
+      expect(player.playlistFinished, isFalse);
+      await player.play();
+      expect(player.node!.id, 9);
+      expect(audio.position, Duration.zero);
     });
 
     test('playing a playlist makes it the active one; each has its own order and repeat', () async {
@@ -783,6 +822,59 @@ void main() {
       expect(find.text('Playlists'), findsOneWidget); // back on the list
       expect(find.text('Evening'), findsNothing);
       expect([for (final p in playlists.all) p.name], ['Commute']);
+    });
+
+    testWidgets('deleting files takes them out of every playlist, including files in a deleted folder', (tester) async {
+      final app = await launch(tester);
+      final playlists = app.nowPlaying!.playlists;
+      final mix = await playlists.create('Mix');
+      await mix.add([
+        for (final id in [11, 12, 14]) Node.fromJson(server.nodes[id]!),
+      ]);
+      final other = await playlists.create('Other');
+      await other.add([
+        for (final id in [14, 11]) Node.fromJson(server.nodes[id]!),
+      ]);
+
+      await menu(tester, 'song.mp3', 'Delete');
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(playlistNames(app, 'Mix'), ['b-episode.mp3', 'a-episode.mp3']);
+      expect(playlistNames(app, 'Other'), ['b-episode.mp3']);
+
+      await menu(tester, 'Podcasts', 'Delete');
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(playlistNames(app, 'Mix'), isEmpty);
+      expect(playlistNames(app, 'Other'), isEmpty);
+      expect([for (final p in playlists.all) p.name], ['Mix', 'Other']); // the playlists themselves stay
+    });
+
+    testWidgets('opening a playlist removes the files that no longer exist', (tester) async {
+      final app = await launch(tester);
+      final list = await app.nowPlaying!.playlists.create('Mix');
+      await list.add([
+        for (final id in [11, 12, 14]) Node.fromJson(server.nodes[id]!),
+      ]);
+      // Deleted elsewhere (e.g. in the browser).
+      server.nodes.remove(12);
+      server.missing.add(12);
+
+      // Can't reach the server: nothing is removed.
+      server.offline = true;
+      await tester.tap(find.byTooltip('Playlist'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mix'));
+      await tester.pumpAndSettle();
+      expect(playlistNames(app, 'Mix'), ['b-episode.mp3', 'a-episode.mp3', 'song.mp3']);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      server.offline = false;
+      await tester.tap(find.text('Mix'));
+      await tester.pumpAndSettle();
+      expect(playlistNames(app, 'Mix'), ['b-episode.mp3', 'song.mp3']);
+      expect(find.text('a-episode.mp3'), findsNothing);
     });
 
     testWidgets('playlist screen: play, reorder, remove, shuffle, repeat, clear', (tester) async {

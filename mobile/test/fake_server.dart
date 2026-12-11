@@ -72,11 +72,18 @@ class FakeServer implements HttpClientAdapter {
     return out;
   }
 
-  void _deleteTree(int id) {
+  /// Deletes [id] and everything inside it; returns the ids of the files removed.
+  List<int> _deleteTree(int id) {
+    final files = <int>[];
     for (final child in nodes.values.where((n) => n['parent_id'] == id).toList()) {
-      _deleteTree(child['id'] as int);
+      files.addAll(_deleteTree(child['id'] as int));
     }
-    nodes.remove(id);
+    final node = nodes.remove(id);
+    if (node != null && node['is_dir'] != true) {
+      files.add(id);
+      missing.add(id);
+    }
+    return files;
   }
 
   @override
@@ -176,10 +183,18 @@ class FakeServer implements HttpClientAdapter {
       return _json({'ok': true});
     }
     if (path == 'nodes/delete') {
+      final files = <int>[];
       for (final id in body['ids'] as List) {
-        _deleteTree(id as int);
+        files.addAll(_deleteTree(id as int));
       }
-      return _json({'ok': true});
+      return _json({'deleted': files.length, 'file_ids': files});
+    }
+    if (path == 'files/existing') {
+      final ids = [
+        for (final id in body['ids'] as List)
+          if (nodes[id]?['is_dir'] == false && !missing.contains(id)) id as int,
+      ]..sort();
+      return _json({'ids': ids});
     }
     if (path == 'shares') return _json([for (final s in shares.values) s]);
     final share = RegExp(r'^shares/(\d+)(/password)?$').firstMatch(path);

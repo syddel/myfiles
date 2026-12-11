@@ -169,6 +169,28 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   final _saved = <int, Future<Duration?>>{};
   int? _savedFor;
 
+  @override
+  void initState() {
+    super.initState();
+    _removeMissing();
+  }
+
+  /// Opening a playlist removes the files in it that no longer exist
+  /// (nothing happens if the server can't be reached).
+  Future<void> _removeMissing() async {
+    final api = context.read<AppState>().api;
+    final playlists = context.read<Playlists>();
+    final ids = [for (final e in widget.playlist.entries) e.id];
+    if (api == null || ids.isEmpty) return;
+    final Set<int> found;
+    try {
+      found = await api.existingFiles(ids);
+    } on Object {
+      return;
+    }
+    await playlists.removeFiles(ids.where((id) => !found.contains(id)));
+  }
+
   Future<void> _play(PlaylistEntry? entry) async {
     final app = context.read<AppState>();
     final navigator = Navigator.of(context);
@@ -215,6 +237,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     final current = playlist.current;
     // Playing from this playlist (the same file may be in others too).
     final playingThis = playlists.active == playlist && player.inPlaylist;
+    // Played to the end: the button starts it again from the first file.
+    final finished = playingThis && player.playlistFinished;
     final (nextRepeat, repeatIcon, repeatLabel) = repeatButton(playlist.repeat);
     if (_savedFor != player.node?.id) {
       _saved.clear();
@@ -320,7 +344,13 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
           : FloatingActionButton.extended(
               onPressed: () => _play(null),
               icon: const Icon(Icons.play_arrow),
-              label: Text(playingThis ? 'Now playing' : (current == entries.first ? 'Play' : 'Continue')),
+              label: Text(
+                finished
+                    ? 'Play from the start'
+                    : playingThis
+                    ? 'Now playing'
+                    : (current == entries.first ? 'Play' : 'Continue'),
+              ),
             ),
       body: entries.isEmpty
           ? const Center(

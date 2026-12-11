@@ -179,8 +179,18 @@ export function playFile(node, { auto = false } = {}) {
   updateMediaSession()
 }
 
+// The playlist has played to the end: its last file finished, and nothing follows (repeat is off).
+export function playlistFinished() {
+  return !!player.node && audio.ended && inPlaylist(player.node.id) && !nextInPlaylist() && activePlaylist().repeat !== 'one'
+}
+
 export function play() {
   if (!player.node) return
+  if (playlistFinished() && activePlaylist().entries[0].id !== player.node.id) {
+    // Start the playlist again from the first file.
+    playFile(activePlaylist().entries[0])
+    return
+  }
   audio.play().catch((e) => {
     // AbortError: replaced by another file before it started. NotAllowedError:
     // the browser wants a click first (the play button then works).
@@ -443,6 +453,32 @@ function removeEntry(list, id) {
   if (list.current === id) list.current = null
 }
 
+// Files that were deleted: take them out of every playlist.
+export function removeFilesFromPlaylists(ids) {
+  const gone = new Set(ids)
+  let changed = false
+  for (const list of player.playlists) {
+    for (const e of list.entries.filter((e) => gone.has(e.id))) {
+      removeEntry(list, e.id)
+      changed = true
+    }
+  }
+  if (changed) savePlaylists()
+}
+
+// Ask the server which of `list`'s files still exist and remove the others.
+// Does nothing if the server can't be reached (or is too old to answer).
+export async function removeMissingFrom(list) {
+  if (!list.entries.length) return
+  let found
+  try {
+    found = new Set((await api.existingFiles(list.entries.map((e) => e.id))).ids)
+  } catch {
+    return
+  }
+  removeFilesFromPlaylists(list.entries.filter((e) => !found.has(e.id)).map((e) => e.id))
+}
+
 export function removeFromPlaylist(list, id) {
   removeEntry(list, id)
   savePlaylists()
@@ -475,7 +511,9 @@ export function clearPlaylist(list) {
 
 // Play `list` from the file you were on (at its saved position), or from `entry`.
 export function playPlaylist(list, entry) {
-  const start = entry ?? currentEntry(list)
+  // After the last file has finished, the playlist starts again from the first.
+  const finished = player.activeId === list.id && playlistFinished()
+  const start = entry ?? (finished ? list.entries[0] : currentEntry(list))
   if (!start) return
   if (player.activeId !== list.id) {
     player.activeId = list.id

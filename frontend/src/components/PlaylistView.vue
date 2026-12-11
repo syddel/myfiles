@@ -1,14 +1,14 @@
 <script setup>
 // One playlist: play, reorder (drag), remove, shuffle, repeat, clear, rename,
 // delete, and "start all from the beginning".
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   ArrowLeft, EllipsisVertical, GripVertical, ListMusic, Pause, Pencil, Play, Repeat, Repeat1, RotateCcw, Shuffle, Trash2,
   Volume2, X,
 } from 'lucide-vue-next'
 import {
   activePlaylist, clearPlaylist, currentEntry, deletePlaylist, forgetPositions, inPlaylist, moveInPlaylist, nameTaken,
-  playPlaylist, player, removeFromPlaylist, renamePlaylist, savedPosition, setRepeat, shufflePlaylist, toggle,
+  playPlaylist, player, playlistFinished, removeFromPlaylist, removeMissingFrom, renamePlaylist, savedPosition, setRepeat, shufflePlaylist, toggle,
 } from '../player'
 import { formatSize } from '../format'
 import { NEXT_REPEAT, REPEAT_LABELS, REPEAT_MESSAGES, formatTime } from '../audioFormat'
@@ -18,6 +18,9 @@ import FileIcon from './FileIcon.vue'
 import PromptDialog from './PromptDialog.vue'
 
 const props = defineProps({ list: Object })
+
+// Opening a playlist removes the files in it that no longer exist.
+watch(() => props.list?.id, () => props.list && removeMissingFrom(props.list), { immediate: true })
 
 const confirming = ref(null) // 'clear' | 'restart' | 'delete' | 'rename'
 const moreMenu = ref(false)
@@ -35,7 +38,7 @@ const playLabel = computed(() => {
 const isPlaying = (entry) => playingFromPlaylist.value && player.node.id === entry.id
 
 function playButton() {
-  if (playingFromPlaylist.value) toggle()
+  if (playingFromPlaylist.value && !playlistFinished()) toggle()
   else playPlaylist(props.list)
 }
 

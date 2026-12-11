@@ -50,6 +50,7 @@ export const api = {
     request('POST', 'auth/password', { current_password, new_password }),
 
   folder: (id) => request('GET', `folders/${id}`),
+  existingFiles: (ids) => request('POST', 'files/existing', { ids }),
   allFolders: () => request('GET', 'folders'),
   search: (q) => request('GET', `search?q=${encodeURIComponent(q)}`),
   stats: () => request('GET', 'stats'),

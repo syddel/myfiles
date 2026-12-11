@@ -287,9 +287,14 @@ class Playlists extends ChangeNotifier {
   }
 
   /// Take [fileId] out of every playlist (e.g. the file no longer exists).
-  Future<void> removeFile(int fileId) async {
-    for (final p in _lists) {
-      await p.remove(fileId);
+  Future<void> removeFile(int fileId) => removeFiles([fileId]);
+
+  /// Take the files [fileIds] out of every playlist (e.g. they were deleted).
+  Future<void> removeFiles(Iterable<int> fileIds) async {
+    for (final id in fileIds.toSet()) {
+      for (final p in _lists) {
+        await p.remove(id);
+      }
     }
   }
 

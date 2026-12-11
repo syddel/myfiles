@@ -8,7 +8,7 @@ import { api, contentUrl, zipUrl } from '../api'
 import { prefs, savePrefs, setTheme } from '../prefs'
 import { formatDate, formatSize, typeLabel } from '../format'
 import { toast } from '../toast'
-import { addToPlaylist, audioFilesIn, playlistById } from '../player'
+import { addToPlaylist, audioFilesIn, playlistById, removeFilesFromPlaylists } from '../player'
 import { playlistAddedMessage } from '../audioFormat'
 import { enqueueUploads, filesFromDrop, filesFromInput, onUploadFinished, uploads } from '../uploads'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -295,7 +295,9 @@ async function moveNodes(nodes, targetId) {
 
 async function deleteNodes(nodes) {
   try {
-    await api.remove(nodes.map((n) => n.id))
+    const result = await api.remove(nodes.map((n) => n.id))
+    // Deleted audio files (including those inside deleted folders) leave the playlists too.
+    removeFilesFromPlaylists(result?.file_ids ?? nodes.filter((n) => !n.is_dir).map((n) => n.id))
     dialog.value = null
     toast(nodes.length === 1 ? `Deleted "${nodes[0].name}"` : `Deleted ${nodes.length} items`)
     await refresh()

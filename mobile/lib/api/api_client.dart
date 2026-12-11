@@ -195,7 +195,18 @@ class ApiClient {
   Future<void> move(List<int> ids, int targetId) =>
       _call(() => _dio.post('nodes/move', data: {'ids': ids, 'target_id': targetId}), (_) {});
 
-  Future<void> delete(List<int> ids) => _call(() => _dio.post('nodes/delete', data: {'ids': ids}), (_) {});
+  /// Deletes [ids]; returns the ids of the files removed, including those inside
+  /// deleted folders (null if the server doesn't say).
+  Future<List<int>?> delete(List<int> ids) => _call(
+    () => _dio.post('nodes/delete', data: {'ids': ids}),
+    (d) => d is Map && d['file_ids'] is List ? [for (final id in d['file_ids'] as List) id as int] : null,
+  );
+
+  /// Which of [ids] are still files.
+  Future<Set<int>> existingFiles(List<int> ids) => _call(
+    () => _dio.post('files/existing', data: {'ids': ids}),
+    (d) => {for (final id in (d as Map)['ids'] as List) id as int},
+  );
 
   /// Upload one file, streamed from [data]. Returns the new file.
   Future<Node> upload({

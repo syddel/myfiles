@@ -619,6 +619,10 @@ class DeleteMany(BaseModel):
     ids: list[int]
 
 
+class FileIds(BaseModel):
+    ids: list[int]
+
+
 @router.patch("/nodes/{node_id}")
 def rename(node_id: int, body: Rename, user: User = Depends(current_user), db: Session = Depends(get_db)):
     node = get_node(db, user, node_id)
@@ -688,4 +692,18 @@ def delete_nodes(body: DeleteMany, request: Request, user: User = Depends(curren
     for _, key, _ in rows:
         if key:
             storage.delete(user.id, key)
-    return {"deleted": len(rows)}
+    # The files removed, including those inside deleted folders, so the apps
+    # can take them out of their playlists.
+    return {"deleted": len(rows), "file_ids": [node_id for node_id, key, _ in rows if key]}
+
+
+@router.post("/files/existing")
+def existing_files(body: FileIds, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Which of `ids` are still files of this user (the apps use it to tidy their playlists)."""
+    ids = list(set(body.ids))[:5000]
+    if not ids:
+        return {"ids": []}
+    found = db.scalars(
+        select(Node.id).where(Node.user_id == user.id, Node.id.in_(ids), Node.is_dir.is_(False))
+    ).all()
+    return {"ids": sorted(found)}
