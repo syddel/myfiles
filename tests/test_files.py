@@ -1,3 +1,5 @@
+import pytest
+
 from tests.conftest import make_client
 
 
@@ -233,3 +235,45 @@ def test_zip_unicode_name_and_isolation(client, user, settings):
     other = make_client(settings)
     other.post("/api/auth/register", json={"username": "bob", "password": "12345678"})
     assert other.get("/api/zip", params={"ids": cafe["id"]}).status_code == 404
+
+
+def test_folder_upload_retries_after_a_database_deadlock(client, user, monkeypatch):
+    # Parallel uploads of one folder tree can deadlock in MariaDB while creating the
+    # same folders (error 1213); the transaction is retried instead of failing.
+    import pymysql
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    real_commit = Session.commit
+    failures = {"left": 2}
+
+    def flaky_commit(self):
+        if failures["left"]:
+            failures["left"] -= 1
+            self.rollback()
+            raise OperationalError("INSERT", {}, pymysql.err.OperationalError(1213, "Deadlock found"))
+        return real_commit(self)
+
+    monkeypatch.setattr(Session, "commit", flaky_commit)
+    upload(client, user["root_id"], "Cargo.toml", relative_dir="bundle/server")
+    assert failures["left"] == 0
+    bundle = listing(client, user["root_id"])["bundle"]
+    assert set(listing(client, listing(client, bundle["id"])["server"]["id"])) == {"Cargo.toml"}
+
+
+def test_other_database_errors_are_not_retried(client, user, monkeypatch):
+    import pymysql
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    calls = {"n": 0}
+
+    def broken_commit(self):
+        calls["n"] += 1
+        self.rollback()
+        raise OperationalError("INSERT", {}, pymysql.err.OperationalError(1146, "Table doesn't exist"))
+
+    monkeypatch.setattr(Session, "commit", broken_commit)
+    with pytest.raises(OperationalError):
+        upload(client, user["root_id"], "a.txt", relative_dir="new")
+    assert calls["n"] == 1

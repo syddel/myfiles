@@ -1,8 +1,10 @@
 """JSON API under /api."""
 
 import os
+import random
 import re
 import secrets
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -11,7 +13,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, func, literal, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, aliased
 from starlette.requests import ClientDisconnect
 
@@ -149,9 +151,24 @@ def subtree(db: Session, user: User, ids: list[int]) -> list[tuple[int, str | No
     return [tuple(r) for r in db.execute(select(tree.c.id, tree.c.storage_key, tree.c.depth)).all()]
 
 
+# MariaDB/MySQL errors that only mean "try the transaction again": a deadlock, or a
+# lock wait that timed out. Parallel uploads creating the same folders cause them.
+RETRYABLE_DB_ERRORS = {1213, 1205}
+
+
+def _retry_after(db: Session, error: Exception) -> None:
+    """Roll back after a failed commit; re-raise unless it was a clash worth retrying."""
+    db.rollback()
+    if isinstance(error, OperationalError):
+        code = error.orig.args[0] if error.orig is not None and error.orig.args else None
+        if code not in RETRYABLE_DB_ERRORS:
+            raise error
+        time.sleep(random.uniform(0.01, 0.1))  # let the other transaction finish first
+
+
 def get_or_create_folder(db: Session, user: User, parent: Node, name: str) -> Node:
     # Retry because parallel uploads of the same folder may race to create it.
-    for _ in range(5):
+    for _ in range(10):
         existing = db.scalar(select(Node).where(Node.parent_id == parent.id, Node.name == name))
         if existing:
             if not existing.is_dir:
@@ -162,21 +179,21 @@ def get_or_create_folder(db: Session, user: User, parent: Node, name: str) -> No
         try:
             db.commit()
             return folder
-        except IntegrityError:
-            db.rollback()
+        except (IntegrityError, OperationalError) as e:
+            _retry_after(db, e)
     raise HTTPException(409, "Could not create folder")
 
 
 def insert_with_unique_name(db: Session, node: Node) -> Node:
     wanted = node.name
-    for _ in range(5):
+    for _ in range(10):
         node.name = unique_name(db, node.parent_id, wanted)
         db.add(node)
         try:
             db.commit()
             return node
-        except IntegrityError:
-            db.rollback()
+        except (IntegrityError, OperationalError) as e:
+            _retry_after(db, e)
     raise HTTPException(409, "Could not pick a unique name")
 
 

@@ -263,7 +263,11 @@ class _FolderScreenState extends State<FolderScreen> {
             icon: const Icon(Icons.drive_file_move_outline),
             onPressed: () => _bulk(moveNodes),
           ),
-          IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: () => _bulk(deleteNodes)),
+          IconButton(
+            tooltip: 'Delete',
+            icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+            onPressed: () => _bulk(deleteNodes),
+          ),
           PopupMenuButton<String>(
             tooltip: 'More',
             onSelected: (action) async {
