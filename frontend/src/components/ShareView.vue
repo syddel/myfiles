@@ -1,7 +1,7 @@
 <script setup>
 // What visitors see when they open a share link. No account needed.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ChevronRight, CloudUpload, CornerLeftUp, Download, FolderUp, Link2, Lock, Upload } from 'lucide-vue-next'
+import { ChevronRight, CloudUpload, CornerLeftUp, Download, FolderUp, Link2, Lock, Upload } from '@lucide/vue'
 import { shareApi } from '../api'
 import { formatDate, formatSize } from '../format'
 import { toast } from '../toast'

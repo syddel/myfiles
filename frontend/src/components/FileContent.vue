@@ -2,7 +2,7 @@
 // Shows a file's content in the browser: image, video, audio, PDF or text.
 // Used by the preview dialog and by the page for a shared file.
 import { ref, watch } from 'vue'
-import { Download } from 'lucide-vue-next'
+import { Download } from '@lucide/vue'
 import FileIcon from './FileIcon.vue'
 import CoverArt from './CoverArt.vue'
 

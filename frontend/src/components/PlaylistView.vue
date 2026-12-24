@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import {
   ArrowLeft, EllipsisVertical, GripVertical, ListMusic, Pause, Pencil, Play, Repeat, Repeat1, RotateCcw, Shuffle, Trash2,
   Volume2, X,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import {
   activePlaylist, clearPlaylist, currentEntry, deletePlaylist, forgetPositions, inPlaylist, moveInPlaylist, nameTaken,
   playPlaylist, player, playlistFinished, removeFromPlaylist, removeMissingFrom, renamePlaylist, savedPosition, setRepeat, shufflePlaylist, toggle,
@@ -28,6 +28,8 @@ const moreMenu = ref(false)
 const positionsVersion = ref(0)
 
 const entries = computed(() => props.list.entries)
+// "Start all from the beginning" leaves the file in the player alone.
+const keepsPlaying = computed(() => !!player.node && entries.value.some((e) => e.id === player.node.id))
 const count = computed(() => `${entries.value.length} file${entries.value.length === 1 ? '' : 's'}`)
 // Playing from this playlist (the same file may be in others too).
 const playingFromPlaylist = computed(() => activePlaylist() === props.list && player.node && inPlaylist(player.node.id))
@@ -69,7 +71,7 @@ function confirmed() {
   } else {
     forgetPositions(entries.value.map((e) => e.id))
     positionsVersion.value++
-    toast('All files will start from the beginning')
+    toast(keepsPlaying.value ? 'All other files will start from the beginning' : 'All files will start from the beginning')
   }
   confirming.value = null
 }
@@ -187,7 +189,10 @@ function onDrop(e, i) {
         >
           <span class="cursor-grab text-slate-400" title="Drag to reorder"><GripVertical :size="16" /></span>
           <span class="w-6 text-center text-xs text-slate-500 tabular-nums">
-            <Volume2 v-if="isPlaying(entry)" :size="16" class="mx-auto text-blue-600" />
+            <template v-if="isPlaying(entry)">
+              <Volume2 v-if="player.playing" :size="16" class="mx-auto text-blue-600" />
+              <Pause v-else :size="16" class="mx-auto text-blue-600" />
+            </template>
             <template v-else>{{ i + 1 }}</template>
           </span>
           <button class="flex min-w-0 flex-1 items-center gap-3 text-left" :title="`Play ${entry.name}`" @click="playPlaylist(list, entry)">
@@ -219,7 +224,7 @@ function onDrop(e, i) {
     <ConfirmDialog
       v-if="confirming === 'restart'"
       title="Start all from the beginning?"
-      :message="`This forgets where you stopped in each of the ${count} in the playlist, so they all play from the start.`"
+      :message="`This forgets where you stopped in each of the ${count} in the playlist, so they all play from the start.${keepsPlaying ? ' The file that’s playing isn’t changed.' : ''}`"
       confirm-text="Start from the beginning"
       :danger="false"
       @close="confirming = null"

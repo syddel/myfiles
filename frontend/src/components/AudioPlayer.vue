@@ -2,7 +2,7 @@
 // The full audio player, shown when an audio file is previewed. Playback goes
 // through the page-wide player, so it carries on after the preview closes.
 import { computed, onMounted, ref, watch } from 'vue'
-import { ListMusic, ListPlus, Pause, Play, Repeat, Repeat1, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-vue-next'
+import { ListMusic, ListPlus, Pause, Play, Repeat, Repeat1, RotateCcw, RotateCw, SkipBack, SkipForward } from '@lucide/vue'
 import {
   BACK_SECONDS, FORWARD_SECONDS, SPEEDS, activePlaylist, addToPlaylist, next, nextInPlaylist, playFile, player,
   previous, seek, setRepeat, setSpeed, skip, startOver, toggle,

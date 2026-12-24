@@ -275,14 +275,11 @@ class NowPlaying extends ChangeNotifier {
 
   /// Forget where you stopped in each of [fileIds], so they all start from
   /// the beginning. If one of them is loaded now, it goes back to the start too.
+  /// Forget where [fileIds] were stopped, so they play from the start. The file
+  /// in the player (playing or paused) is left as it is.
   Future<void> forgetPositions(Iterable<int> fileIds) async {
-    final ids = fileIds.toSet();
-    for (final id in ids) {
-      await storage.write(_key(id), null);
-    }
-    final current = node;
-    if (current != null && ids.contains(current.id) && _loadedId == current.id) {
-      await seek(Duration.zero);
+    for (final id in fileIds.toSet()) {
+      if (id != node?.id) await storage.write(_key(id), null);
     }
   }
 

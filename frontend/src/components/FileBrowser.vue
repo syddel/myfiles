@@ -2,13 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   ArrowDown, ArrowUp, ChevronRight, CloudUpload, CornerLeftUp, Link2, Share2, ShieldCheck, Download, EllipsisVertical, Eye, FolderInput,
-  FolderPlus, FolderUp, KeyRound, ListMusic, ListPlus, LogOut, Monitor, Moon, Pencil, Search, Sun, Trash2, Upload, User, X,
-} from 'lucide-vue-next'
+  FolderPlus, FolderUp, KeyRound, ListMusic, ListPlus, LogOut, Monitor, Moon, Pause, Pencil, Search, Sun, Trash2, Upload, User, Volume2, X,
+} from '@lucide/vue'
 import { api, contentUrl, zipUrl } from '../api'
 import { prefs, savePrefs, setTheme } from '../prefs'
 import { formatDate, formatSize, typeLabel } from '../format'
 import { toast } from '../toast'
-import { addToPlaylist, audioFilesIn, playlistById, removeFilesFromPlaylists } from '../player'
+import { addToPlaylist, audioFilesIn, playFile, player, playlistById, removeFilesFromPlaylists, toggle } from '../player'
 import { playlistAddedMessage } from '../audioFormat'
 import { enqueueUploads, filesFromDrop, filesFromInput, onUploadFinished, uploads } from '../uploads'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -226,13 +226,18 @@ const preview = ref(null)
 // Files the preview's ←/→ step through: the folder's, or just the one opened from the player bar.
 const previewSiblings = ref(null)
 
+// Audio plays in the player bar without opening the full player (the bar opens it);
+// the file is highlighted in the list while it's playing or paused.
 function open(node) {
   if (node.is_dir) navigate(node.id)
+  else if (node.kind === 'audio') playFile(node)
   else {
     previewSiblings.value = null
     preview.value = node
   }
 }
+
+const isPlaying = (node) => !node.is_dir && player.node?.id === node.id
 
 // From the player bar: the full player for what's playing.
 function openPlaying(node) {
@@ -786,7 +791,7 @@ const statusText = computed(() => {
             draggable="true"
             class="group cursor-default border-b border-slate-100"
             :class="[
-              selection.has(node.id) ? 'bg-blue-50' : 'hover:bg-slate-50',
+              selection.has(node.id) || isPlaying(node) ? 'bg-blue-50' : 'hover:bg-slate-50',
               dropTarget === node.id ? '!bg-blue-100 outline-2 -outline-offset-2 outline-blue-400' : '',
             ]"
             @click="onRowClick($event, node)"
@@ -803,7 +808,17 @@ const statusText = computed(() => {
             </td>
             <td class="px-2 py-2">
               <div class="flex min-w-0 items-center gap-3">
-                <button class="shrink-0 cursor-pointer hover:opacity-70" tabindex="-1" aria-hidden="true" @click.stop="open(node)">
+                <!-- The file playing: a playing / paused icon in place of its file icon; click it to pause or play. -->
+                <button
+                  v-if="isPlaying(node)"
+                  class="shrink-0 cursor-pointer text-blue-600 hover:opacity-70"
+                  :title="player.playing ? 'Playing (click to pause)' : 'Paused (click to play)'"
+                  @click.stop="toggle"
+                >
+                  <Volume2 v-if="player.playing" :size="20" stroke-width="1.75" />
+                  <Pause v-else :size="20" stroke-width="1.75" />
+                </button>
+                <button v-else class="shrink-0 cursor-pointer hover:opacity-70" tabindex="-1" aria-hidden="true" @click.stop="open(node)">
                   <FileIcon :kind="node.kind" />
                 </button>
                 <button class="cursor-pointer truncate text-left hover:underline" :title="node.name" @click.stop="open(node)">

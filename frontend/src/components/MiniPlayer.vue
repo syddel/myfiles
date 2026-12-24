@@ -1,7 +1,7 @@
 <script setup>
 // The bar at the bottom of the page while audio is playing or paused.
 import { computed } from 'vue'
-import { ListMusic, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, X } from 'lucide-vue-next'
+import { ListMusic, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, X } from '@lucide/vue'
 import {
   BACK_SECONDS, FORWARD_SECONDS, SPEEDS, activePlaylist, next, nextInPlaylist, player, previous, seek, setSpeed, skip, stop,
   toggle,

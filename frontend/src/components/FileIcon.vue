@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { File, FileArchive, FileImage, FileMusic, FileText, FilePlay, Folder } from 'lucide-vue-next'
+import { File, FileArchive, FileImage, FileMusic, FileText, FilePlay, Folder } from '@lucide/vue'
 import { prefs } from '../prefs'
 import { FOLDER_COLORS } from '../utils'
 

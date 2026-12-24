@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { Check, Copy, ExternalLink, Eye, EyeOff, Lock } from 'lucide-vue-next'
+import { Check, Copy, ExternalLink, Eye, EyeOff, Lock } from '@lucide/vue'
 import { api, shareLink } from '../api'
 import { toast } from '../toast'
 import { ROOT_NAME, SHARE_MODES, copyText } from '../utils'

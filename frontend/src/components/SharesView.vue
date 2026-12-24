@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { Check, Copy, ExternalLink, FolderOpen, Link2, Lock, Plus, Settings2, Trash2 } from 'lucide-vue-next'
+import { Check, Copy, ExternalLink, FolderOpen, Link2, Lock, Plus, Settings2, Trash2 } from '@lucide/vue'
 import { api, shareLink } from '../api'
 import { formatDate } from '../format'
 import { toast } from '../toast'

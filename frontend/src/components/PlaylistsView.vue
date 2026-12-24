@@ -1,7 +1,7 @@
 <script setup>
 // All the playlists: open one, make one, rename or delete one.
 import { ref } from 'vue'
-import { ListMusic, Pause, Pencil, Plus, Repeat, Repeat1, Trash2, Volume2 } from 'lucide-vue-next'
+import { ListMusic, Pause, Pencil, Plus, Repeat, Repeat1, Trash2, Volume2 } from '@lucide/vue'
 import { activePlaylist, createPlaylist, deletePlaylist, inPlaylist, nameTaken, player, renamePlaylist, suggestName } from '../player'
 import { toast } from '../toast'
 import ConfirmDialog from './ConfirmDialog.vue'

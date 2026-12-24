@@ -1,5 +1,5 @@
 <script setup>
-import { Check, Folder } from 'lucide-vue-next'
+import { Check, Folder } from '@lucide/vue'
 import { prefs, savePrefs } from '../prefs'
 import { FOLDER_COLORS } from '../utils'
 import Modal from './Modal.vue'

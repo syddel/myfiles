@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { ChevronLeft, ChevronRight, Download, X } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Download, X } from '@lucide/vue'
 import { contentUrl, coverUrl } from '../api'
 import { previewClosed, previewOpened } from '../previewHistory'
 import { PREVIEWABLE, formatSize } from '../format'

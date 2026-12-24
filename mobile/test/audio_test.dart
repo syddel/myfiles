@@ -196,31 +196,43 @@ void main() {
 
     Finder miniPlayer() => find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MiniPlayer');
 
+    /// Tapping a file plays it in the mini player; tapping that opens the full player.
+    Future<void> playAndOpen(WidgetTester tester, String name) async {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: miniPlayer(), matching: find.text(name)));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('keeps playing after leaving, with a mini player on every screen', (tester) async {
       await launch(tester);
       await tester.tap(find.text('episode-12.mp3'));
       await tester.pumpAndSettle();
       expect(audio.playing, isTrue);
-      expect(find.byTooltip('Pause'), findsOneWidget);
-      expect(find.byTooltip('Forward 30 seconds'), findsOneWidget);
-      expect(find.byTooltip('Back 10 seconds'), findsOneWidget);
-      expect(miniPlayer(), findsNothing); // the full player is showing
-
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(audio.playing, isTrue); // still playing
+      // The full player doesn't open: the file plays in the mini player...
+      expect(find.byTooltip('Playback speed'), findsNothing);
       expect(miniPlayer(), findsOneWidget);
       expect(find.descendant(of: miniPlayer(), matching: find.text('episode-12.mp3')), findsOneWidget);
+      // ...and is highlighted in the list, with a playing icon in place of its file icon.
+      final row = find.widgetWithText(ListTile, 'episode-12.mp3');
+      expect(tester.widget<ListTile>(row).selected, isTrue);
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.graphic_eq)), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('Playing · 0:00')), findsOneWidget);
+      expect(tester.widget<ListTile>(find.widgetWithText(ListTile, 'episode-13.mp3')).selected, isFalse);
 
       // It's there on other screens too.
       await tester.tap(find.byTooltip('Account'));
       await tester.pumpAndSettle();
       expect(miniPlayer(), findsOneWidget);
 
-      // Pause from the mini player.
+      // Pause from the mini player: the list shows it paused.
       await tester.tap(find.descendant(of: miniPlayer(), matching: find.byIcon(Icons.pause)));
       await tester.pumpAndSettle();
       expect(audio.playing, isFalse);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.pause)), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('Paused · 0:00')), findsOneWidget);
 
       // Tap it to open the full player again.
       await tester.tap(find.descendant(of: miniPlayer(), matching: find.text('episode-12.mp3')));
@@ -236,19 +248,23 @@ void main() {
       await tester.tap(find.text('episode-12.mp3'));
       await tester.runAsync(pumpEventQueue);
       await tester.pumpAndSettle();
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.descendant(of: miniPlayer(), matching: find.byType(Image)), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget); // only there, not in the list
+
+      await tester.tap(find.descendant(of: miniPlayer(), matching: find.text('episode-12.mp3')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget); // the full player
       expect(find.byIcon(Icons.music_note_rounded), findsNothing);
 
+      // A file without one: the music icon.
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.descendant(of: miniPlayer(), matching: find.byType(Image)), findsOneWidget);
-      expect(find.byType(Image), findsOneWidget); // only there
-
-      // A file without one: the music icon.
       await tester.tap(find.text('episode-13.mp3'));
       await tester.runAsync(pumpEventQueue);
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsNothing);
+      await tester.tap(find.descendant(of: miniPlayer(), matching: find.text('episode-13.mp3')));
+      await tester.pumpAndSettle();
       expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
     });
 
@@ -257,8 +273,6 @@ void main() {
       await tester.tap(find.text('episode-12.mp3'));
       await tester.pumpAndSettle();
       audio.advanceTo(const Duration(minutes: 2));
-      await tester.pageBack();
-      await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: miniPlayer(), matching: find.byIcon(Icons.close)));
       await tester.pumpAndSettle();
       expect(miniPlayer(), findsNothing);
@@ -269,8 +283,7 @@ void main() {
     testWidgets('continues where you left off, with "Start over"', (tester) async {
       storage.values['audio_pos:https://files.test/|7:7'] = '754000';
       await launch(tester);
-      await tester.tap(find.text('episode-12.mp3'));
-      await tester.pumpAndSettle();
+      await playAndOpen(tester, 'episode-12.mp3');
       expect(audio.position, const Duration(minutes: 12, seconds: 34));
       expect(find.text('Continuing from 12:34'), findsOneWidget);
       await tester.tap(find.text('Start over'));
@@ -281,8 +294,7 @@ void main() {
 
     testWidgets('playback speed and skip buttons', (tester) async {
       await launch(tester);
-      await tester.tap(find.text('episode-12.mp3'));
-      await tester.pumpAndSettle();
+      await playAndOpen(tester, 'episode-12.mp3');
       expect(find.text('1×'), findsOneWidget);
       await tester.tap(find.byTooltip('Playback speed'));
       await tester.pumpAndSettle();
@@ -309,8 +321,6 @@ void main() {
       await launch(tester);
       await tester.tap(find.text('episode-12.mp3'));
       await tester.pumpAndSettle();
-      await tester.pageBack();
-      await tester.pumpAndSettle();
       expect(miniPlayer(), findsOneWidget);
 
       await tester.tap(find.text('holiday.mp4'));
@@ -326,8 +336,6 @@ void main() {
     testWidgets('signing out stops the audio', (tester) async {
       await launch(tester);
       await tester.tap(find.text('episode-12.mp3'));
-      await tester.pumpAndSettle();
-      await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Account'));
       await tester.pumpAndSettle();

@@ -295,7 +295,7 @@ void main() {
       expect(audio.hasPrevious, isFalse);
     });
 
-    test('start all from the beginning forgets every saved position (and rewinds the loaded one)', () async {
+    test('start all from the beginning forgets every saved position except the file playing', () async {
       storage.values['audio_pos:s|1:1'] = '100000';
       storage.values['audio_pos:s|1:3'] = '200000';
       storage.values['audio_pos:s|1:9'] = '300000'; // not in the playlist: kept
@@ -304,10 +304,16 @@ void main() {
 
       await player.forgetPositions(player.playlist.entries.map((e) => e.id));
       expect(storage.values.containsKey('audio_pos:s|1:1'), isFalse);
-      expect(storage.values.containsKey('audio_pos:s|1:3'), isFalse);
+      expect(storage.values['audio_pos:s|1:3'], isNotNull); // the file playing: left alone
       expect(storage.values['audio_pos:s|1:9'], '300000');
-      expect(audio.position, Duration.zero);
+      expect(audio.position, const Duration(seconds: 200)); // not rewound
       expect(audio.playing, isTrue);
+
+      // Paused, it's still left alone.
+      await player.pause();
+      await player.forgetPositions(player.playlist.entries.map((e) => e.id));
+      expect(storage.values['audio_pos:s|1:3'], isNotNull);
+      expect(audio.position, const Duration(seconds: 200));
     });
 
     test('a file that isn\'t in the playlist doesn\'t move on', () async {
@@ -916,12 +922,18 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
-      // Play from an entry: opens the player, which follows the playlist.
+      // Play from an entry: it plays and is highlighted, without opening the player.
       await tester.tap(find.text('a-episode.mp3'));
       await tester.pumpAndSettle();
-      expect(find.text('Now playing'), findsOneWidget);
-      expect(find.text('1 of 2 in "Mix"'), findsOneWidget);
       expect(audio.log, contains('open a-episode.mp3 at 95s'));
+      expect(find.text('1 of 2 in "Mix"'), findsNothing); // (the full player's line)
+      final row = find.widgetWithText(ListTile, 'a-episode.mp3');
+      expect(tester.widget<ListTile>(row).selected, isTrue);
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.graphic_eq)), findsOneWidget);
+      // "Now playing" opens the player, which follows the playlist.
+      await tester.tap(find.text('Now playing'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 2 in "Mix"'), findsOneWidget);
       await tester.tap(find.byTooltip('Next in playlist'));
       await tester.pumpAndSettle();
       expect(find.text('b-episode.mp3'), findsOneWidget);
@@ -995,6 +1007,10 @@ void main() {
     testWidgets('adding the file that\'s playing to a playlist: it follows on into it', (tester) async {
       final app = await launch(tester);
       await tester.tap(find.text('song.mp3'));
+      await tester.pumpAndSettle();
+      // Open the full player from the mini player.
+      final mini = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MiniPlayer');
+      await tester.tap(find.descendant(of: mini, matching: find.text('song.mp3')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add to playlist'));
       await tester.pumpAndSettle();

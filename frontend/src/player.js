@@ -124,9 +124,10 @@ function savePosition() {
 }
 
 // Forget where you stopped in these files; one that's loaded goes back to the start too.
+// Forget where `ids` were stopped, so they play from the start. The file in the
+// player (playing or paused) is left as it is.
 export function forgetPositions(ids) {
-  for (const id of ids) storage.set(posKey(id), null)
-  if (player.node && ids.includes(player.node.id)) seek(0)
+  for (const id of ids) if (id !== player.node?.id) storage.set(posKey(id), null)
 }
 
 // ------------------------------------------------------------ playing

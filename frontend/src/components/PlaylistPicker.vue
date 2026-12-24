@@ -2,7 +2,7 @@
 // "Add to playlist": pick one of the playlists, or make a new one. With no
 // playlists yet, it goes straight to naming a new one.
 import { ref } from 'vue'
-import { ListMusic, Plus } from 'lucide-vue-next'
+import { ListMusic, Plus } from '@lucide/vue'
 import { createPlaylist, nameTaken, player, suggestName } from '../player'
 import Modal from './Modal.vue'
 import PromptDialog from './PromptDialog.vue'

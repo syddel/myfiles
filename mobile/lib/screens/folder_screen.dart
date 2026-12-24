@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/app_state.dart';
+import '../state/now_playing.dart';
 import '../state/uploads.dart';
 import '../util/file_actions.dart';
 import '../util/format.dart';
+import '../widgets/audio_player_view.dart' show formatTime;
 import '../widgets/dialogs.dart';
 import '../widgets/file_icon.dart';
 import '../widgets/node_actions.dart';
@@ -358,6 +360,8 @@ class _FolderScreenState extends State<FolderScreen> {
     }
     final items = _items;
     final hasParent = _listing!.folder.parentId != null;
+    // Rebuilds only when the file playing, or playing/paused, changes.
+    final playing = context.select<NowPlaying, (int?, bool)>((p) => (p.node?.id, p.playing));
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
@@ -390,21 +394,32 @@ class _FolderScreenState extends State<FolderScreen> {
               ),
             );
           }
-          return _row(items[index], items);
+          return _row(items[index], items, playing);
         },
       ),
     );
   }
 
-  Widget _row(Node node, List<Node> items) {
+  Widget _row(Node node, List<Node> items, (int?, bool) playing) {
     final selecting = _selected.isNotEmpty;
     final selected = _selected.contains(node.id);
+    // The audio file that's playing (or paused) is highlighted, like in a playlist.
+    final isPlaying = !selecting && !node.isDir && playing.$1 == node.id;
+    final primary = Theme.of(context).colorScheme.primary;
     return ListTile(
       key: ValueKey(node.id),
-      selected: selected,
+      selected: selected || isPlaying,
       leading: SizedBox(
         width: 40,
-        child: selecting ? Checkbox(value: selected, onChanged: (_) => _toggle(node)) : FileIcon(node.kind),
+        child: selecting
+            ? Checkbox(value: selected, onChanged: (_) => _toggle(node))
+            : isPlaying
+            ? Icon(
+                playing.$2 ? Icons.graphic_eq : Icons.pause,
+                color: primary,
+                semanticLabel: playing.$2 ? 'Playing' : 'Paused',
+              )
+            : FileIcon(node.kind),
       ),
       title: Row(
         children: [
@@ -418,7 +433,7 @@ class _FolderScreenState extends State<FolderScreen> {
           ],
         ],
       ),
-      subtitle: Text(nodeSubtitle(node)),
+      subtitle: isPlaying ? const _PlayingSubtitle() : Text(nodeSubtitle(node)),
       trailing: selecting
           ? null
           : PopupMenuButton<NodeAction>(
@@ -426,7 +441,12 @@ class _FolderScreenState extends State<FolderScreen> {
               itemBuilder: (_) => nodeMenuItems(node),
               onSelected: (a) => runNodeAction(context, a, node, siblings: items, onChanged: _load),
             ),
-      onTap: selecting ? () => _toggle(node) : () => openNode(context, node, siblings: items).then((_) => _load()),
+      onTap: selecting
+          ? () => _toggle(node)
+          : node.kind == 'audio' && !node.isDir
+          ? () =>
+                openNode(context, node, siblings: items) // plays it here: nothing to reload
+          : () => openNode(context, node, siblings: items).then((_) => _load()),
       onLongPress: () => _toggle(node),
     );
   }
@@ -446,6 +466,21 @@ class _FolderScreenState extends State<FolderScreen> {
             : null,
         bottomNavigationBar: const UploadBanner(),
       ),
+    );
+  }
+}
+
+/// "Playing · 1:23" / "Paused · 1:23" under the file that's playing.
+class _PlayingSubtitle extends StatelessWidget {
+  const _PlayingSubtitle();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<NowPlaying>();
+    return Text(
+      player.error ?? '${player.playing ? 'Playing' : 'Paused'} · ${formatTime(player.position)}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }

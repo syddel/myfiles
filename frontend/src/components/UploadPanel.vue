@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Check, ChevronDown, ChevronUp, CircleAlert, X } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronUp, CircleAlert, X } from '@lucide/vue'
 import { cancelAll, cancelUpload, clearFinished, uploads } from '../uploads'
 import { formatSize } from '../format'
 import { player } from '../player' // sits above the audio player bar while it shows

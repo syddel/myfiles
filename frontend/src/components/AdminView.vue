@@ -1,7 +1,7 @@
 <script setup>
 // Admin page: every user's storage use and quota, with a way to change quotas.
 import { computed, onMounted, ref } from 'vue'
-import { Pencil, ShieldCheck } from 'lucide-vue-next'
+import { Pencil, ShieldCheck } from '@lucide/vue'
 import { api } from '../api'
 import { formatDate, formatSize } from '../format'
 import { toast } from '../toast'

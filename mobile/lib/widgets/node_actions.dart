@@ -15,16 +15,20 @@ import 'folder_picker.dart';
 import 'share_sheet.dart';
 import 'toast.dart';
 
-/// Open an item: folders are browsed, previewable files shown in the app,
-/// anything else (PDFs, documents…) handed to another app.
+/// Open an item: folders are browsed, audio starts playing (in the mini player,
+/// without opening the full player), other previewable files are shown in the
+/// app, and anything else (PDFs, documents…) is handed to another app.
 Future<void> openNode(BuildContext context, Node node, {List<Node>? siblings, bool fromParent = true}) async {
-  final api = context.read<AppState>().api!;
+  final app = context.read<AppState>();
+  final api = app.api!;
   if (node.isDir) {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => FolderScreen(folderId: node.id, openedFromParent: fromParent),
       ),
     );
+  } else if (node.kind == 'audio' && app.nowPlaying != null) {
+    await app.nowPlaying!.playFile(api, node);
   } else if (node.previewable) {
     final files = (siblings ?? [node]).where((n) => n.previewable).toList();
     await Navigator.of(context).push(

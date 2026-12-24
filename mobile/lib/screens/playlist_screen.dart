@@ -191,27 +191,37 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     await playlists.removeFiles(ids.where((id) => !found.contains(id)));
   }
 
+  /// Play the playlist (from [entry]) without opening the full player: the row
+  /// is highlighted, and the mini player or "Now playing" opens the player.
   Future<void> _play(PlaylistEntry? entry) async {
     final app = context.read<AppState>();
-    final navigator = Navigator.of(context);
     await app.nowPlaying!.playPlaylist(app.api!, list: widget.playlist, entry: entry);
-    navigator.push(MaterialPageRoute(builder: (_) => const NowPlayingScreen()));
   }
 
+  void _openPlayer() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NowPlayingScreen()));
+
   Future<void> _startAllFromBeginning(Playlist playlist) async {
+    // The file in the player (playing or paused) is left alone.
+    final inPlayer = context.read<NowPlaying>().node;
+    final keepsOne = inPlayer != null && playlist.contains(inPlayer.id);
     final ok = await confirm(
       context,
       title: 'Start all from the beginning?',
       message:
           'This forgets where you stopped in each of the ${plural(playlist.length, 'file')} in the playlist, '
-          'so they all play from the start.',
+          'so they all play from the start.'
+          '${keepsOne ? ' The file that\'s playing isn\'t changed.' : ''}',
       confirmLabel: 'Start from the beginning',
     );
     if (!ok || !mounted) return;
     await context.read<NowPlaying>().forgetPositions(playlist.entries.map((e) => e.id));
     if (!mounted) return;
     setState(_saved.clear); // re-read the (now forgotten) positions
-    showToast(context, 'All files will start from the beginning', icon: Icons.restart_alt);
+    showToast(
+      context,
+      keepsOne ? 'All other files will start from the beginning' : 'All files will start from the beginning',
+      icon: Icons.restart_alt,
+    );
   }
 
   Future<void> _clear(Playlist playlist) async {
@@ -342,8 +352,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       floatingActionButton: entries.isEmpty
           ? null
           : FloatingActionButton.extended(
-              onPressed: () => _play(null),
-              icon: const Icon(Icons.play_arrow),
+              onPressed: playingThis && !finished ? _openPlayer : () => _play(null),
+              icon: Icon(playingThis && !finished ? Icons.graphic_eq : Icons.play_arrow),
               label: Text(
                 finished
                     ? 'Play from the start'
