@@ -55,11 +55,14 @@ class PlaylistsScreen extends StatelessWidget {
                 ),
               ),
             )
-          : ListView(
+          : ReorderableListView(
+              buildDefaultDragHandles: false,
               padding: const EdgeInsets.only(bottom: 96),
+              onReorderItem: playlists.move,
               children: [
-                for (final p in lists)
+                for (final (i, p) in lists.indexed)
                   ListTile(
+                    key: ValueKey(p.id),
                     leading: Icon(
                       playlists.active == p && player.inPlaylist
                           ? (player.playing ? Icons.graphic_eq : Icons.pause)
@@ -75,7 +78,16 @@ class PlaylistsScreen extends StatelessWidget {
                         if (playlists.active == p && player.inPlaylist) player.playing ? 'playing' : 'paused',
                       ].join(' · '),
                     ),
-                    trailing: _PlaylistMenu(playlist: p),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _PlaylistMenu(playlist: p),
+                        ReorderableDragStartListener(
+                          index: i,
+                          child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle)),
+                        ),
+                      ],
+                    ),
                     onTap: () => open(context, p),
                   ),
               ],

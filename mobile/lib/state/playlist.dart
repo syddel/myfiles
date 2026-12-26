@@ -269,6 +269,15 @@ class Playlists extends ChangeNotifier {
     return list;
   }
 
+  /// Move the playlist at [from] so it ends up at index [to] (the order is kept).
+  Future<void> move(int from, int to) async {
+    if (from == to || from < 0 || from >= _lists.length) return;
+    final list = _lists.removeAt(from);
+    _lists.insert(to.clamp(0, _lists.length), list);
+    notifyListeners();
+    await _save();
+  }
+
   /// Delete [list] (the files in it aren't touched).
   Future<void> delete(Playlist list) async {
     if (!_lists.remove(list)) return;

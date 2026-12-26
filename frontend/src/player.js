@@ -408,6 +408,14 @@ export function deletePlaylist(list) {
   savePlaylists()
 }
 
+// Move the playlist at `from` to `to` in the list of playlists (the order is kept).
+export function movePlaylist(from, to) {
+  if (from === to) return
+  const [list] = player.playlists.splice(from, 1)
+  player.playlists.splice(to, 0, list)
+  savePlaylists()
+}
+
 export function setRepeat(list, mode) {
   list.repeat = mode
   savePlaylists()

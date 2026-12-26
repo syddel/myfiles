@@ -40,6 +40,17 @@ void main() {
     late Playlists playlists;
     setUp(() => playlists = Playlists(storage, scope: 's|1'));
 
+    test('playlists can be reordered, and the order is kept', () async {
+      for (final name in ['A', 'B', 'C']) {
+        await playlists.create(name);
+      }
+      await playlists.move(0, 2);
+      expect([for (final p in playlists.all) p.name], ['B', 'C', 'A']);
+      final again = Playlists(storage, scope: 's|1');
+      await again.load();
+      expect([for (final p in again.all) p.name], ['B', 'C', 'A']);
+    });
+
     test('removeFiles takes files out of every playlist', () async {
       final a = await playlists.create('A');
       final b = await playlists.create('B');
@@ -881,6 +892,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(playlistNames(app, 'Mix'), ['b-episode.mp3', 'song.mp3']);
       expect(find.text('a-episode.mp3'), findsNothing);
+    });
+
+    testWidgets('playlists screen: drag to reorder the playlists', (tester) async {
+      final app = await launch(tester);
+      final playlists = app.nowPlaying!.playlists;
+      for (final name in ['Morning', 'Evening', 'Commute']) {
+        await playlists.create(name);
+      }
+      await tester.tap(find.byTooltip('Playlist'));
+      await tester.pumpAndSettle();
+      // Drag the first one to the bottom.
+      await tester.drag(find.byIcon(Icons.drag_handle).first, const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect([for (final p in playlists.all) p.name], ['Evening', 'Commute', 'Morning']);
+      final tops = [
+        for (final name in ['Evening', 'Commute', 'Morning']) tester.getTopLeft(find.text(name)).dy,
+      ];
+      expect(tops, orderedEquals([...tops]..sort()));
     });
 
     testWidgets('playlist screen: play, reorder, remove, shuffle, repeat, clear', (tester) async {

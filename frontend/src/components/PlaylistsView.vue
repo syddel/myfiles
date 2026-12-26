@@ -1,8 +1,10 @@
 <script setup>
-// All the playlists: open one, make one, rename or delete one.
+// All the playlists: open one, make one, rename, delete or reorder (drag) them.
 import { ref } from 'vue'
-import { ListMusic, Pause, Pencil, Plus, Repeat, Repeat1, Trash2, Volume2 } from '@lucide/vue'
-import { activePlaylist, createPlaylist, deletePlaylist, inPlaylist, nameTaken, player, renamePlaylist, suggestName } from '../player'
+import { GripVertical, ListMusic, Pause, Pencil, Plus, Repeat, Repeat1, Trash2, Volume2 } from '@lucide/vue'
+import {
+  activePlaylist, createPlaylist, deletePlaylist, inPlaylist, movePlaylist, nameTaken, player, renamePlaylist, suggestName,
+} from '../player'
 import { toast } from '../toast'
 import ConfirmDialog from './ConfirmDialog.vue'
 import PromptDialog from './PromptDialog.vue'
@@ -29,6 +31,29 @@ function remove() {
   dialog.value = null
   toast(`Deleted “${list.name}”`)
 }
+
+// ------------------------------------------------------------ drag to reorder
+
+const dragFrom = ref(null)
+const dragOver = ref(null)
+
+function onDragStart(e, i) {
+  dragFrom.value = i
+  e.dataTransfer.effectAllowed = 'move'
+  e.dataTransfer.setData('text/plain', String(i))
+}
+
+function onDragOver(e, i) {
+  if (dragFrom.value == null) return
+  e.preventDefault()
+  dragOver.value = i
+}
+
+function onDrop(e, i) {
+  e.preventDefault()
+  if (dragFrom.value != null) movePlaylist(dragFrom.value, i)
+  dragFrom.value = dragOver.value = null
+}
 </script>
 
 <template>
@@ -46,8 +71,20 @@ function remove() {
       </div>
 
       <ul v-else class="divide-y divide-slate-100 rounded-lg border border-slate-200">
-        <li v-for="list in player.playlists" :key="list.id" class="group flex items-center gap-2 px-3 py-2 hover:bg-slate-50">
-          <a :href="`#/playlist/${list.id}`" class="flex min-w-0 flex-1 items-center gap-3">
+        <li
+          v-for="(list, i) in player.playlists"
+          :key="list.id"
+          draggable="true"
+          class="group flex items-center gap-2 px-2 py-2 hover:bg-slate-50"
+          :class="dragOver === i && dragFrom !== i ? 'outline-2 -outline-offset-2 outline-blue-400' : ''"
+          @dragstart="onDragStart($event, i)"
+          @dragover="onDragOver($event, i)"
+          @dragleave="dragOver === i && (dragOver = null)"
+          @drop="onDrop($event, i)"
+          @dragend="dragFrom = dragOver = null"
+        >
+          <span class="cursor-grab text-slate-400" title="Drag to reorder"><GripVertical :size="16" /></span>
+          <a draggable="false" :href="`#/playlist/${list.id}`" class="flex min-w-0 flex-1 items-center gap-3">
             <component
               :is="playing(list) ? (player.playing ? Volume2 : Pause) : ListMusic"
               :size="20"
